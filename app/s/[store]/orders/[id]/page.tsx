@@ -66,7 +66,7 @@ export default async function OrderPage({ params }: P) {
             <div><p className="mb-1 font-semibold">Contact</p><p className="opacity-80">{formatRwandaPhone(order.customerPhone)}{order.customerEmail && <><br />{order.customerEmail}</>}</p></div>
           </section>
 
-          <p className="mt-8 text-sm opacity-70">Keep this page link to check your order. Questions? Contact {store.name}{store.phone ? ` on ${store.phone}` : ""}.</p>
+          <p className="mt-8 text-sm opacity-70">Keep this page link to check your order. Questions? Contact {store.name}{store.phone ? ` on ${formatRwandaPhone(store.phone)}` : ""}.</p>
           <Link href={href(ctx, "/products")} className="mt-6 inline-block text-sm font-semibold underline">Continue shopping</Link>
         </div>
         </SystemPage>

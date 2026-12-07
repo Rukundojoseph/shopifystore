@@ -6,7 +6,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
 import { isValidStoreSlug, slugify } from "@/lib/slug";
-import { normalizeRwandaPhone } from "@/lib/phone";
+import { parseBusinessPhone } from "@/lib/phone";
 import { buildSiteConfig, templateForCategory } from "@/templates";
 import { ACTIVE_STORE_COOKIE } from "@/lib/tenants";
 import { audit } from "@/lib/audit";
@@ -18,7 +18,7 @@ const schema = z.object({
   name: z.string().trim().min(2, "Enter a store name").max(80),
   category: z.enum(BUSINESS_CATEGORIES.map((c) => c.value) as [string, ...string[]]),
   description: z.string().trim().max(500).optional(),
-  phone: z.string().trim().min(9, "Enter a phone number").max(20),
+  phone: z.string().trim().max(30, "That phone number is too long").optional(),
   email: z.string().trim().email("Enter a valid email").max(200),
   location: z.string().trim().min(2, "Enter your location").max(200),
   slug: z.string().trim().toLowerCase(),
@@ -44,8 +44,8 @@ export async function createStoreAction(_: FormState, form: FormData): Promise<F
   const d = parsed.data;
   const slug = slugify(d.slug || d.name);
   if (!isValidStoreSlug(slug)) return { error: "Choose a different store address.", fieldErrors: { slug: "Use 3–40 letters, numbers or dashes" } };
-  const phone = normalizeRwandaPhone(d.phone);
-  if (!phone) return { error: "Please fix the highlighted fields.", fieldErrors: { phone: "Enter a Rwandan mobile number, e.g. 078 123 4567" } };
+  const phone = parseBusinessPhone(d.phone);
+  if (!phone.ok) return { error: "Please fix the highlighted fields.", fieldErrors: { phone: phone.error } };
 
   const owned = await db.store.count({ where: { ownerId: user.id } });
   if (owned >= 5) return { error: "You can create up to 5 stores per account." };
@@ -64,7 +64,7 @@ export async function createStoreAction(_: FormState, form: FormData): Promise<F
           slug,
           category: d.category,
           description: d.description || null,
-          phone: `+${phone}`,
+          phone: phone.value,
           email: d.email,
           location: d.location,
           currency: d.currency,
