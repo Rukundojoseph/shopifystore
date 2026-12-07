@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { Field, Input, Textarea } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { FormMessage } from "@/components/ui/form-message";
+import { formatRwandaPhone } from "@/lib/phone";
 import { addDomainAction, saveCommerceSettingsAction, saveStoreDetailsAction } from "./actions";
 
 type Store = { name: string; businessName: string; description: string | null; phone: string | null; email: string | null; location: string | null };
@@ -16,7 +17,7 @@ export function StoreDetailsForm({ store }: { store: Store }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Store name"><Input name="name" defaultValue={store.name} required /></Field>
         <Field label="Business name"><Input name="businessName" defaultValue={store.businessName} required /></Field>
-        <Field label="Phone"><Input name="phone" defaultValue={store.phone ?? ""} required /></Field>
+        <Field label="Phone (optional)" hint="Rwandan mobile or landline, e.g. 078 123 4567"><Input name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={30} defaultValue={store.phone ? formatRwandaPhone(store.phone) : ""} placeholder="078 123 4567" /></Field>
         <Field label="Email"><Input name="email" type="email" defaultValue={store.email ?? ""} required /></Field>
       </div>
       <Field label="Location"><Input name="location" defaultValue={store.location ?? ""} required /></Field>

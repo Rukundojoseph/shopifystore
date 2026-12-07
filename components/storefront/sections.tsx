@@ -8,6 +8,7 @@ import type { ResponsiveStyle, Section } from "@/lib/editor/schema";
 import { safeHref, safeImage } from "@/lib/editor/schema";
 import { bool, list, num, str } from "@/lib/editor/sections";
 import { formatMoney } from "@/lib/money";
+import { formatRwandaPhone } from "@/lib/phone";
 import { PAD, contrastText } from "./theme";
 import { href, type StorefrontCtx, type StorefrontProduct } from "./types";
 import { useCart } from "./cart";
@@ -622,7 +623,7 @@ export function FooterSection({ section, ctx }: Props) {
           ))}
         </nav>
         <div className="flex flex-col gap-3 text-sm">
-          {ctx.store.phone && <a href={`tel:${ctx.store.phone}`} className="opacity-80">{ctx.store.phone}</a>}
+          {ctx.store.phone && <a href={`tel:${ctx.store.phone}`} className="opacity-80">{formatRwandaPhone(ctx.store.phone)}</a>}
           {ctx.store.email && <a href={`mailto:${ctx.store.email}`} className="opacity-80">{ctx.store.email}</a>}
           <div className="flex items-center gap-3">
             {social.map(({ key, Icon, label }) => (

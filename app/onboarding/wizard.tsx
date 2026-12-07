@@ -83,7 +83,7 @@ export function OnboardingWizard({ defaultEmail }: { defaultEmail: string }) {
         </div>
 
         <div data-step="1" className={cn("flex flex-col gap-4", step !== 1 && "hidden")}>
-          <Field label="Business phone" hint="Rwandan mobile number, e.g. 078 123 4567" error={fe.phone}><Input name="phone" type="tel" required placeholder="078 123 4567" /></Field>
+          <Field label="Business phone (optional)" hint="Rwandan mobile or landline, e.g. 078 123 4567" error={fe.phone}><Input name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={30} placeholder="078 123 4567" /></Field>
           <Field label="Business email" error={fe.email}><Input name="email" type="email" required defaultValue={defaultEmail} /></Field>
           <Field label="Location" hint="District / neighbourhood" error={fe.location}><Input name="location" required placeholder="e.g. Kimironko, Gasabo, Kigali" /></Field>
           <Field label="Currency" hint="More currencies will be available when international selling launches">

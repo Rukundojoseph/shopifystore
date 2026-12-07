@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { assertStorePermission } from "@/lib/tenants";
-import { normalizeRwandaPhone } from "@/lib/phone";
+import { parseBusinessPhone } from "@/lib/phone";
 import { getStorePlan } from "@/lib/plans";
 import { audit } from "@/lib/audit";
 import type { FormState } from "@/components/ui/form-message";
@@ -16,15 +16,15 @@ export async function saveStoreDetailsAction(_: FormState, form: FormData): Prom
       name: z.string().trim().min(2).max(80),
       businessName: z.string().trim().min(2).max(120),
       description: z.string().trim().max(500),
-      phone: z.string().trim(),
+      phone: z.string().trim().max(30).optional(),
       email: z.string().trim().email(),
       location: z.string().trim().min(2).max(200),
     })
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
-  const phone = normalizeRwandaPhone(parsed.data.phone);
-  if (!phone) return { error: "Enter a Rwandan mobile number, e.g. 078 123 4567" };
-  await db.store.update({ where: { id: store.id }, data: { ...parsed.data, phone: `+${phone}` } });
+  const phone = parseBusinessPhone(parsed.data.phone);
+  if (!phone.ok) return { error: phone.error };
+  await db.store.update({ where: { id: store.id }, data: { ...parsed.data, phone: phone.value } });
   await audit({ action: "store.update", userId: user.id, storeId: store.id });
   revalidatePath("/dashboard", "layout");
   return { success: "Store details saved." };

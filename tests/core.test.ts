@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeRwandaPhone, isMtnNumber, formatRwandaPhone } from "@/lib/phone";
+import { normalizeRwandaPhone, isMtnNumber, formatRwandaPhone, parseBusinessPhone } from "@/lib/phone";
 import { deliveryFeeFor, formatMoney } from "@/lib/money";
 import { isValidStoreSlug, slugify } from "@/lib/slug";
 import { safeHref, safeImage, siteConfigSchema } from "@/lib/editor/schema";
@@ -14,6 +14,9 @@ describe("phone numbers", () => {
     expect(normalizeRwandaPhone("+250 788 123 456")).toBe("250788123456");
     expect(normalizeRwandaPhone("788123456")).toBe("250788123456");
     expect(normalizeRwandaPhone("0731234567")).toBe("250731234567");
+    expect(normalizeRwandaPhone("00250788123456")).toBe("250788123456");
+    expect(normalizeRwandaPhone("+250 (0)788 123 456")).toBe("250788123456");
+    expect(normalizeRwandaPhone("078-812-3456")).toBe("250788123456");
   });
   it("rejects non-mobile numbers", () => {
     expect(normalizeRwandaPhone("0123456789")).toBeNull();
@@ -25,6 +28,19 @@ describe("phone numbers", () => {
     expect(isMtnNumber("250791234567")).toBe(true);
     expect(isMtnNumber("250731234567")).toBe(false);
     expect(formatRwandaPhone("250788123456")).toBe("0788 123 456");
+    expect(formatRwandaPhone("+250788123456")).toBe("0788 123 456");
+    expect(formatRwandaPhone("+250252123456")).toBe("0252 123 456");
+  });
+  it("validates optional store phone numbers", () => {
+    expect(parseBusinessPhone("")).toEqual({ ok: true, value: null });
+    expect(parseBusinessPhone("   ")).toEqual({ ok: true, value: null });
+    expect(parseBusinessPhone(undefined)).toEqual({ ok: true, value: null });
+    expect(parseBusinessPhone("078 123 4567")).toEqual({ ok: true, value: "+250781234567" });
+    expect(parseBusinessPhone("+250 788 123 456")).toEqual({ ok: true, value: "+250788123456" });
+    expect(parseBusinessPhone("0252 123 456")).toEqual({ ok: true, value: "+250252123456" });
+    expect(parseBusinessPhone("078 123 456").ok).toBe(false);
+    expect(parseBusinessPhone("0751234567").ok).toBe(false);
+    expect(parseBusinessPhone("call me").ok).toBe(false);
   });
 });
 
