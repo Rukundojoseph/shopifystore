@@ -2,13 +2,25 @@
 
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --color-brand-50: #ecfdf5;
-  --color-brand-100: #d1fae5;
-  --color-brand-500: #10a36c;
-  --color-brand-600: #0b8a5a;
-  --color-brand-700: #0a6e49;
-  --color-brand-900: #063b28;
+  /* Brand: blue */
+  --color-brand-50: #eff5ff;
+  --color-brand-100: #dce8fe;
+  --color-brand-200: #bfd5fd;
+  --color-brand-300: #93b8fb;
+  --color-brand-400: #6093f7;
+  --color-brand-500: #3a6ff2;
+  --color-brand-600: #2453e6;
+  --color-brand-700: #1c41c9;
+  --color-brand-800: #1d37a3;
+  --color-brand-900: #1d3380;
+  --color-brand-950: #15204e;
   --color-sun: #fad201;
+
+  /* Subtly sharper corners across the app (Tailwind defaults: 8/12/16/24px) */
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.625rem;
+  --radius-3xl: 0.875rem;
 }
 
 body {

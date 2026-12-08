@@ -1,6 +1,6 @@
 import { STANDALONE } from "@/lib/edition";
 import Link from "next/link";
-import { CheckCircle2, Circle, ArrowRight } from "lucide-react";
+import { CheckCircle2, Circle, ArrowRight, ArrowUpRight, ArrowDownRight } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireStore } from "@/lib/tenants";
 import { formatMoney } from "@/lib/money";
@@ -9,6 +9,13 @@ import { OrderStatusBadge, OrderPaymentBadge, PaymentStatusBadge } from "@/compo
 import { can } from "@/lib/tenants/permissions";
 import { storeUrl } from "@/lib/urls";
 import { momoAvailable } from "@/lib/payments/momo";
+import { dailySeries, percentChange } from "@/lib/analytics";
+import { SalesChart, BarList } from "@/components/dashboard/charts";
+
+const STATUS_LABEL: Record<string, string> = {
+  PENDING: "Pending", PAID: "Paid", PROCESSING: "Processing", READY_FOR_DELIVERY: "Ready for delivery",
+  SHIPPED: "Out for delivery", DELIVERED: "Delivered", CANCELLED: "Cancelled",
+};
 
 export const metadata = { title: "Overview" };
 
@@ -19,6 +26,31 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const sid = store.id;
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const todayStart = new Date(new Date().setHours(0, 0, 0, 0));
+
+  // Charts: the last 30 days, compared with the 30 days before.
+  const since = new Date(Date.now() - 60 * 86_400_000);
+  const cut = new Date(Date.now() - 30 * 86_400_000);
+  const [window60, byStatus, topProducts] = await Promise.all([
+    db.order.findMany({ where: { storeId: sid, createdAt: { gte: since }, status: { not: "CANCELLED" } }, select: { createdAt: true, total: true }, take: 20_000 }),
+    db.order.groupBy({ by: ["status"], where: { storeId: sid, createdAt: { gte: cut } }, _count: { _all: true } }),
+    // Raw SQL: Prisma's groupBy with an order filter emits an ambiguous "total" column.
+    db.$queryRaw<{ name: string; total: number; quantity: number }[]>`
+      SELECT oi."name" AS name, SUM(oi."total")::float8 AS total, SUM(oi."quantity")::float8 AS quantity
+      FROM "order_items" oi JOIN "orders" o ON o."id" = oi."orderId"
+      WHERE oi."storeId" = ${sid}::uuid AND o."createdAt" >= ${cut} AND o."status" <> 'CANCELLED'
+      GROUP BY oi."name" ORDER BY total DESC LIMIT 5`,
+  ]);
+  const days = dailySeries(window60.filter((o) => o.createdAt >= cut), 30);
+  const sales30 = days.reduce((n, d) => n + d.value, 0);
+  const orders30 = days.reduce((n, d) => n + d.orders, 0);
+  const salesPrev = window60.filter((o) => o.createdAt < cut).reduce((n, o) => n + o.total, 0);
+  const change = percentChange(sales30, salesPrev);
+  const statusItems = Object.keys(STATUS_LABEL)
+    .map((k) => ({ label: STATUS_LABEL[k], value: byStatus.find((b) => b.status === k)?._count._all ?? 0 }))
+    .filter((x) => x.value > 0)
+    .sort((a, b) => b.value - a.value)
+    .map((x) => ({ ...x, display: String(x.value) }));
+  const productItems = topProducts.map((p) => ({ label: p.name, value: Number(p.total), display: formatMoney(Number(p.total), store.currency), hint: `${Number(p.quantity)} sold` }));
 
   const [revenue, ordersToday, openOrders, productCount, lowStock, recent, customers, payments, awaiting] = await Promise.all([
     db.order.aggregate({ where: { storeId: sid, paymentStatus: "PAID", createdAt: { gte: monthStart } }, _sum: { total: true }, _count: true }),
@@ -45,7 +77,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const remaining = STANDALONE ? 0 : checklist.filter((c) => !c.done).length;
 
   const stats = [
-    { label: "Sales this month", value: formatMoney(revenue._sum.total ?? 0, store.currency), sub: `${revenue._count} paid orders` },
+    { label: "Paid this month", value: formatMoney(revenue._sum.total ?? 0, store.currency), sub: `${revenue._count} paid ${revenue._count === 1 ? "order" : "orders"}` },
     { label: "Orders today", value: String(ordersToday), sub: `${openOrders} open · ${awaiting} awaiting payment` },
     { label: "Products", value: String(productCount), sub: lowStock ? `${lowStock} low on stock` : "Stock healthy" },
     { label: "Customers", value: String(customers), sub: "All time" },
@@ -86,6 +118,39 @@ export default async function Overview({ searchParams }: { searchParams: Promise
             <p className="mt-1 text-xs text-zinc-500">{s.sub}</p>
           </Card>
         ))}
+      </div>
+
+      <div className="mb-6 grid gap-6">
+        <Card>
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-zinc-100 px-5 py-4">
+            <div>
+              <h3 className="font-semibold text-zinc-900">Sales</h3>
+              <p className="mt-0.5 text-sm text-zinc-500">Value of orders placed in the last 30 days, excluding cancelled</p>
+            </div>
+            <div className="text-right">
+              <p className="text-2xl font-semibold tracking-tight tabular-nums">{formatMoney(sales30, store.currency)}</p>
+              <p className="mt-0.5 flex items-center justify-end gap-1 text-xs text-zinc-500">
+                {orders30} {orders30 === 1 ? "order" : "orders"}
+                {change !== null && (
+                  <span className={change >= 0 ? "inline-flex items-center text-green-700" : "inline-flex items-center text-red-700"}>
+                    · {change >= 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}{Math.abs(change)}% vs previous 30 days
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+          <div className="px-3 pb-3 pt-4"><SalesChart days={days} currency={store.currency} /></div>
+        </Card>
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader title="Top products" description="By sales, last 30 days" />
+            <BarList items={productItems} empty="No products sold yet" />
+          </Card>
+          <Card>
+            <CardHeader title="Orders by status" description="Last 30 days" />
+            <BarList items={statusItems} empty="No orders yet" />
+          </Card>
+        </div>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">
