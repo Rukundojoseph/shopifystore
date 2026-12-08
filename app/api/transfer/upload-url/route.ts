@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/security/rate-limit";
 import { signedTransferUploadUrl, transferViaStorage } from "@/lib/storage";
+import { hasStepUp } from "@/lib/auth/step-up";
 
 export const runtime = "nodejs";
 
@@ -12,6 +13,7 @@ export const runtime = "nodejs";
 export async function POST() {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  if (!(await hasStepUp(user.id))) return NextResponse.json({ error: "Confirm your password to import a store.", locked: true }, { status: 403 });
   if (!rateLimit(`import-url:${user.id}`, 20, 10 * 60_000).ok) return NextResponse.json({ error: "Too many uploads — try again later" }, { status: 429 });
   if (!transferViaStorage()) return NextResponse.json({ direct: true });
   const path = `imports/${user.id}/${randomUUID()}.zip`;

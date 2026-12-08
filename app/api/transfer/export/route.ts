@@ -10,6 +10,9 @@ import { putTransferObject, signedTransferDownloadUrl, transferViaStorage } from
 import { writeExportZip, type ExportOptions } from "@/lib/transfer/export";
 import { STANDALONE } from "@/lib/edition";
 import { audit } from "@/lib/audit";
+import { hasStepUp } from "@/lib/auth/step-up";
+import { sendMail } from "@/lib/mail";
+import { clientIp } from "@/lib/security/request";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -31,6 +34,8 @@ async function authorize(): Promise<Ctx | NextResponse> {
   if (!user) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   const { store, role } = await requireStore();
   if (!can(role, "store.transfer")) return NextResponse.json({ error: "Only the store owner can export the store" }, { status: 403 });
+  // Signed in isn't enough: the password must have been confirmed recently.
+  if (!(await hasStepUp(user.id))) return NextResponse.json({ error: "Confirm your password to export the store.", locked: true }, { status: 403 });
   if (!rateLimit(`export:${user.id}`, 10, 10 * 60_000).ok) return NextResponse.json({ error: "Too many exports — try again in a few minutes" }, { status: 429 });
   return { user, store };
 }
@@ -44,7 +49,14 @@ async function respond(ctx: Ctx, opts: ExportOptions, json: boolean) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Export failed" }, { status: 500 });
   }
   const meta = opts.kind === "code" ? { kind: "code", edition: opts.edition, provider: opts.provider, adminEmail: opts.admin.email } : { kind: "data" };
-  await audit({ action: "store.export", userId: ctx.user.id, storeId: ctx.store.id, metadata: { ...meta, bytes: result.zip.length, missingFiles: result.missing } });
+  const ip = await clientIp();
+  await audit({ action: "store.export", userId: ctx.user.id, storeId: ctx.store.id, ip, metadata: { ...meta, bytes: result.zip.length, missingFiles: result.missing } });
+  // Tell the account owner, so an export they didn't make doesn't go unnoticed.
+  await sendMail(
+    ctx.user.email,
+    `${ctx.store.name} was exported`,
+    `Your store "${ctx.store.name}" was exported ${opts.kind === "code" ? "as code" : "as a data backup"} on ${new Date().toUTCString()} from IP ${ip}.\n\nIf this wasn't you, change your password now and review Export & import → Backups.`,
+  ).catch((e) => console.error("[export] notification email failed", e));
 
   if (result.zip.length > DIRECT_LIMIT && transferViaStorage()) {
     try {

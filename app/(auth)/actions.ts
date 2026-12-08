@@ -1,6 +1,7 @@
 "use server";
 
 import { STANDALONE } from "@/lib/edition";
+import { revokeStepUp } from "@/lib/auth/step-up";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -67,6 +68,7 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
 
 export async function logoutAction() {
   await destroySession();
+  await revokeStepUp();
   redirect("/login");
 }
 

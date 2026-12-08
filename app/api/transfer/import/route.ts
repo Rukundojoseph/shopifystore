@@ -11,6 +11,7 @@ import { ImportError, MAX_IMPORT_ZIP_BYTES, readExportZip } from "@/lib/transfer
 import { importStoreData } from "@/lib/transfer/import";
 import { STANDALONE } from "@/lib/edition";
 import { audit } from "@/lib/audit";
+import { hasStepUp } from "@/lib/auth/step-up";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -25,6 +26,7 @@ const MAX_OWNED_STORES = 5;
 export async function POST(req: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  if (!(await hasStepUp(user.id))) return NextResponse.json({ error: "Confirm your password to import a store.", locked: true }, { status: 403 });
   if (!rateLimit(`import:${user.id}`, 5, 10 * 60_000).ok) return NextResponse.json({ error: "Too many imports — try again in a few minutes" }, { status: 429 });
 
   let mode: string | null = null;
