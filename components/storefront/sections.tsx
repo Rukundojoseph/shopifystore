@@ -119,7 +119,7 @@ export function HeaderSection({ section, ctx }: Props) {
   );
   const logoEl = (
     <Link href={href(ctx, "/")} className="flex min-w-0 shrink-0 items-center gap-2">
-      {logo ? <img src={logo} alt={name} className="h-9 w-auto max-w-[160px] object-contain" /> : <Editable k="logoText" value={name} className="truncate text-lg font-bold tracking-tight" style={{ fontFamily: "var(--sf-heading)" }} />}
+      {logo ? <img decoding="async" src={logo} alt={name} className="h-9 w-auto max-w-[160px] object-contain" /> : <Editable k="logoText" value={name} className="truncate text-lg font-bold tracking-tight" style={{ fontFamily: "var(--sf-heading)" }} />}
     </Link>
   );
   const showLinks = section.settings.showLinks !== false;
@@ -256,7 +256,7 @@ export function HeroSection({ section, ctx }: Props) {
             <SfButton text={str(section, "buttonText")} to={str(section, "buttonLink")} ctx={ctx} />
           </div>
           <div className="aspect-[4/3] overflow-hidden" style={{ borderRadius: "var(--sf-radius)" }}>
-            {image ? <img src={image} alt="" className="h-full w-full object-cover" /> : <div className="h-full w-full bg-black/10" />}
+            {image ? <img fetchPriority="high" decoding="async" src={image} alt="" className="h-full w-full object-cover" /> : <div className="h-full w-full bg-black/10" />}
           </div>
         </Container>
       </section>
@@ -268,7 +268,7 @@ export function HeroSection({ section, ctx }: Props) {
       className={cx("relative flex overflow-hidden", HERO_H[str(section, "height")] ?? HERO_H.lg)}
       style={{ background: str(section, "backgroundColor") || "#27272a", color: fg || "#ffffff" }}
     >
-      {image && <img src={image} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+      {image && <img fetchPriority="high" decoding="async" src={image} alt="" className="absolute inset-0 h-full w-full object-cover" />}
       {image && <div className="absolute inset-0" style={{ background: `rgba(0,0,0,${num(section, "overlay", 30) / 100})` }} />}
       <Container className={cx("relative flex flex-col justify-center gap-5 py-16", alignCls(a))}>
         <Editable as="h1" k="heading" value={heading} className="max-w-3xl text-4xl font-bold leading-tight tracking-tight @2xl:text-6xl" style={{ fontFamily: "var(--sf-heading)" }} />
@@ -322,7 +322,7 @@ export function ImageSection({ section, ctx }: Props) {
   const link = str(section, "link");
   const full = bool(section, "fullWidth");
   const img = image ? (
-    <img src={image} alt={str(section, "alt")} className="w-full object-cover" style={{ borderRadius: full ? 0 : "var(--sf-radius)", maxHeight: 640 }} />
+    <img loading="lazy" decoding="async" src={image} alt={str(section, "alt")} className="w-full object-cover" style={{ borderRadius: full ? 0 : "var(--sf-radius)", maxHeight: 640 }} />
   ) : ctx.editing ? (
     <div className="flex aspect-[16/7] w-full items-center justify-center bg-black/5 text-sm opacity-60">Choose an image in the settings panel</div>
   ) : null;
@@ -350,7 +350,7 @@ export function GallerySection({ section, ctx }: Props) {
           <div className={cx("grid grid-cols-2 gap-3", COLS[str(section, "columns")] ?? COLS["3"])}>
             {images.map(({ img, i }) => (
               <figure key={i} className="overflow-hidden" style={{ borderRadius: "var(--sf-radius)" }}>
-                <img src={safeImage(img.image)!} alt={String(img.caption ?? "")} className="aspect-square w-full object-cover transition duration-500 hover:scale-105" />
+                <img loading="lazy" decoding="async" src={safeImage(img.image)!} alt={String(img.caption ?? "")} className="aspect-square w-full object-cover transition duration-500 hover:scale-105" />
                 {img.caption ? <Editable as="figcaption" k="images" item={i} field="caption" value={String(img.caption)} className="mt-2 block text-sm opacity-70" /> : null}
               </figure>
             ))}
@@ -392,7 +392,7 @@ export function ProductCard({ product, ctx, ratio = "square", align = "left", bu
     <div className={cx("group flex flex-col gap-3", align === "center" && "items-center text-center")}>
       <Link href={to} className={cx("relative block w-full overflow-hidden bg-black/5", RATIO[ratio] ?? RATIO.square)} style={{ borderRadius: "var(--sf-radius)" }}>
         {product.image ? (
-          <img src={product.image} alt={product.name} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" loading="lazy" />
+          <img src={product.image} alt={product.name} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" loading="lazy" decoding="async" />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-xs opacity-50">No image</div>
         )}
@@ -465,7 +465,7 @@ export function CategoriesSection({ section, ctx }: Props) {
           <div className={cx("grid grid-cols-2 gap-4", COLS[str(section, "columns")] ?? COLS["4"])}>
             {cats.map((c) => (
               <Link key={c.id} href={href(ctx, `/collections/${c.slug}`)} className="group relative aspect-[4/5] overflow-hidden bg-black/10" style={{ borderRadius: "var(--sf-radius)" }}>
-                {safeImage(c.imageUrl) && <img src={safeImage(c.imageUrl)!} alt="" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" loading="lazy" />}
+                {safeImage(c.imageUrl) && <img src={safeImage(c.imageUrl)!} alt="" className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105" loading="lazy" decoding="async" />}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
                 <span className="absolute bottom-4 left-4 text-lg font-semibold text-white">{c.name}</span>
               </Link>
@@ -488,7 +488,7 @@ export function PromoBannerSection({ section, ctx }: Props) {
             {(str(section, "text") || ctx.editing) && <Editable as="p" k="text" multiline value={str(section, "text")} className="whitespace-pre-line opacity-80" />}
             <SfButton text={str(section, "buttonText")} to={str(section, "buttonLink")} ctx={ctx} />
           </div>
-          {image && <img src={image} alt="" className="h-full min-h-[240px] w-full object-cover" />}
+          {image && <img loading="lazy" decoding="async" src={image} alt="" className="h-full min-h-[240px] w-full object-cover" />}
         </div>
       </Container>
     </Wrap>
@@ -676,7 +676,7 @@ function SystemMainSection({ section, ctx }: Props) {
     const p = ctx.products[0];
     return (
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 @2xl:px-6 @3xl:grid-cols-2">
-        <div className="aspect-square overflow-hidden bg-black/5" style={{ borderRadius: "var(--sf-radius)" }}>{p?.image && <img src={p.image} alt="" className="h-full w-full object-cover" />}</div>
+        <div className="aspect-square overflow-hidden bg-black/5" style={{ borderRadius: "var(--sf-radius)" }}>{p?.image && <img decoding="async" src={p.image} alt="" className="h-full w-full object-cover" />}</div>
         <div className="flex flex-col gap-4">
           <h1 className="text-3xl font-semibold" style={{ fontFamily: "var(--sf-heading)" }}>{p?.name ?? "Product name"}</h1>
           <p className="text-xl font-semibold">{p ? formatMoney(p.price, ctx.store.currency) : "—"}</p>

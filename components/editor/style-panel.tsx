@@ -331,6 +331,48 @@ function QuickText({ api }: { api: Api }) {
 
 const RATIO_OPTIONS = [{ value: "square", label: "Square" }, { value: "portrait", label: "Portrait" }, { value: "landscape", label: "Wide" }, { value: "auto", label: "Original" }];
 
+/** Icon grid; with `allowNone` the first tile clears the choice. */
+function IconPicker({ value, onChange, allowNone }: { value: string; onChange: (v: string) => void; allowNone?: boolean }) {
+  const tile = (active: boolean) => cn("flex aspect-square items-center justify-center rounded border", active ? "border-brand-500 bg-brand-50 text-brand-700" : "border-zinc-200 text-zinc-600 hover:border-zinc-400");
+  return (
+    <div className="grid grid-cols-6 gap-1">
+      {allowNone && <button type="button" title="No icon" onClick={() => onChange("")} className={cn(tile(!value), "text-[10px]")}>None</button>}
+      {Object.entries(NODE_ICONS).map(([key, Icon]) => (
+        <button key={key} type="button" title={key} onClick={() => onChange(key)} className={tile(value === key)}>
+          <Icon className="h-4 w-4" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Optional icons before / after a button's text. */
+function ButtonIconFields({ p, set }: { p: (k: string) => string; set: PropSetter }) {
+  const [open, setOpen] = useState<"iconLeft" | "iconRight" | null>(null);
+  const slot = (key: "iconLeft" | "iconRight", label: string) => {
+    const Current = (NODE_ICONS as Record<string, typeof NODE_ICONS.star | undefined>)[p(key)];
+    return (
+      <div>
+        <button type="button" onClick={() => setOpen(open === key ? null : key)} className={cn(inputCls, "flex items-center justify-between text-left")}>
+          <span className="flex items-center gap-1.5">{Current ? <Current className="h-3.5 w-3.5" /> : null}{Current ? p(key) : "None"}</span>
+          <span className="text-zinc-400">{open === key ? "▴" : "▾"}</span>
+        </button>
+        <span className="mt-0.5 block text-[10px] text-zinc-400">{label}</span>
+      </div>
+    );
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <span className={lbl}>Icons</span>
+      <div className="grid grid-cols-2 gap-2">{slot("iconLeft", "Before text")}{slot("iconRight", "After text")}</div>
+      {open && <IconPicker allowNone value={p(open)} onChange={(v) => { set(open, v); setOpen(null); }} />}
+      {(p("iconLeft") || p("iconRight")) && (
+        <div><span className={lbl}>Icon size</span><NumberInput value={Number(p("iconSize")) || 16} onChange={(v) => set("iconSize", v ?? 16)} min={8} max={64} suffix="px" /></div>
+      )}
+    </div>
+  );
+}
+
 function NodeContentFields({ node, set, links, api, categories }: { node: LayoutNode; set: PropSetter; links: LinkOption[]; api: Api; categories: { slug: string; name: string }[] }) {
   const p = (k: string) => (node.props[k] === undefined ? "" : String(node.props[k]));
   const toggle = (key: string, label: string) => <label className="flex items-center justify-between text-sm text-zinc-700">{label}<Toggle checked={node.props[key] !== false} onChange={(v) => set(key, v)} /></label>;
@@ -385,6 +427,7 @@ function NodeContentFields({ node, set, links, api, categories }: { node: Layout
           <div><span className={lbl}>Style</span><ButtonGroup value={p("variant") || "solid"} onChange={(v) => set("variant", v)} options={[{ value: "solid", label: "Primary" }, { value: "secondary", label: "Second." }, { value: "outline", label: "Outline" }, { value: "dark", label: "Dark" }, { value: "link", label: "Link" }]} /></div>
           <div><span className={lbl}>Size</span><ButtonGroup value={p("size") || "md"} onChange={(v) => set("size", v)} options={[{ value: "sm", label: "Small" }, { value: "md", label: "Medium" }, { value: "lg", label: "Large" }]} /></div>
           <div><span className={lbl}>Width</span><ButtonGroup value={p("align") || "left"} onChange={(v) => set("align", v)} options={[{ value: "left", label: "Left" }, { value: "center", label: "Center" }, { value: "right", label: "Right" }, { value: "full", label: "Full" }]} /></div>
+          <ButtonIconFields p={p} set={set} />
           <p className="text-[11px] text-zinc-500">Products with options (size, colour…) show “Choose options” and open their page. If the card has an input named <code>quantity</code>, that many are added.</p>
         </div>
       );
@@ -430,6 +473,7 @@ function NodeContentFields({ node, set, links, api, categories }: { node: Layout
           <div><span className={lbl}>Style</span><ButtonGroup value={p("variant") || "solid"} onChange={(v) => set("variant", v)} options={[{ value: "solid", label: "Primary" }, { value: "secondary", label: "Second." }, { value: "outline", label: "Outline" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "link", label: "Link" }]} /></div>
           <div><span className={lbl}>Size</span><ButtonGroup value={p("size") || "md"} onChange={(v) => set("size", v)} options={[{ value: "sm", label: "Small" }, { value: "md", label: "Medium" }, { value: "lg", label: "Large" }]} /></div>
           <div><span className={lbl}>Alignment</span><ButtonGroup value={p("align") || "left"} onChange={(v) => set("align", v)} options={[{ value: "left", label: "Left" }, { value: "center", label: "Center" }, { value: "right", label: "Right" }, { value: "full", label: "Full" }]} /></div>
+          <ButtonIconFields p={p} set={set} />
         </div>
       );
     case "logo":
@@ -503,13 +547,7 @@ function NodeContentFields({ node, set, links, api, categories }: { node: Layout
     case "icon":
       return (
         <div className="flex flex-col gap-3">
-          <div className="grid grid-cols-6 gap-1">
-            {Object.entries(NODE_ICONS).map(([key, Icon]) => (
-              <button key={key} type="button" title={key} onClick={() => set("icon", key)} className={cn("flex aspect-square items-center justify-center rounded border", p("icon") === key ? "border-brand-500 bg-brand-50 text-brand-700" : "border-zinc-200 text-zinc-600 hover:border-zinc-400")}>
-                <Icon className="h-4 w-4" />
-              </button>
-            ))}
-          </div>
+          <IconPicker value={p("icon")} onChange={(v) => set("icon", v)} />
           <div><span className={lbl}>Size</span><NumberInput value={Number(node.props.size) || 32} onChange={(v) => set("size", v ?? 32)} min={8} max={200} suffix="px" /></div>
         </div>
       );
@@ -689,11 +727,19 @@ export function SectionTabs({ section, device, setStyle, themeVars, onChange, ca
       ) : (
         <>
           {onCustomise && (
-            <div className="mb-4 rounded-lg border border-brand-200 bg-brand-50 p-3">
-              <p className="text-sm font-semibold text-brand-900">Design the cards yourself</p>
-              <p className="mt-0.5 text-xs text-brand-800">Turns this grid into a custom layout: style the image, name, price and button, centre the text, and add any element to the cards (text, icons, an input…).</p>
-              <button type="button" onClick={onCustomise} className="mt-2 w-full rounded-md bg-brand-600 py-1.5 text-xs font-semibold text-white hover:bg-brand-700">Customise the cards</button>
-            </div>
+            section.type === "product-grid" ? (
+              <div className="mb-4 rounded-lg border border-brand-200 bg-brand-50 p-3">
+                <p className="text-sm font-semibold text-brand-900">Design the cards yourself</p>
+                <p className="mt-0.5 text-xs text-brand-800">Turns this grid into a custom layout: style the image, name, price and button, centre the text, and add any element to the cards (text, icons, an input…).</p>
+                <button type="button" onClick={onCustomise} className="mt-2 w-full rounded-md bg-brand-600 py-1.5 text-xs font-semibold text-white hover:bg-brand-700">Customise the cards</button>
+              </div>
+            ) : (
+              <div className="mb-4 rounded-lg border border-brand-200 bg-brand-50 p-3">
+                <p className="text-sm font-semibold text-brand-900">Need more freedom?</p>
+                <p className="mt-0.5 text-xs text-brand-800">Turns this section into elements you can add to, move, restyle or delete — same look, fully editable. Undo (⌘Z) switches back.</p>
+                <button type="button" onClick={onCustomise} className="mt-2 w-full rounded-md bg-brand-600 py-1.5 text-xs font-semibold text-white hover:bg-brand-700">Customise this section</button>
+              </div>
+            )
           )}
           <SectionProperties section={section} onChange={onChange} categories={categories} links={links} />
         </>

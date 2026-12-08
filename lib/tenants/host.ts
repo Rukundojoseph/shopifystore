@@ -1,7 +1,8 @@
 // Edge-safe (used by middleware) — no server-only imports here.
 
-const ROOT = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000").toLowerCase();
-export const ROOT_HOST = ROOT.split(":")[0];
+import { ROOT_HOST, STORE_SUBDOMAINS } from "@/lib/urls";
+
+export { ROOT_HOST };
 const PLATFORM_SUBDOMAINS = new Set(["www", "app", "admin"]);
 
 /**
@@ -26,7 +27,7 @@ export function storeKeyFromHost(host: string | null | undefined): string | null
  * won't share cookies across subdomains — owners sign in on the subdomain there.
  */
 export function sharedCookieDomain(): string | undefined {
-  if (!ROOT_HOST.includes(".") || /^[\d.]+$/.test(ROOT_HOST)) return undefined;
+  if (!STORE_SUBDOMAINS || !ROOT_HOST.includes(".") || /^[\d.]+$/.test(ROOT_HOST)) return undefined;
   return `.${ROOT_HOST}`;
 }
 

@@ -4,7 +4,7 @@ import { Logo } from "@/components/ui";
 import { logoutAction } from "@/app/(auth)/actions";
 
 const NAV = [
-  ["/admin", "Analytics"], ["/admin/stores", "Stores"], ["/admin/users", "Users"], ["/admin/plans", "Plans"],
+  ["/admin", "Analytics"], ["/admin/stores", "Stores"], ["/admin/users", "Users"], ["/admin/plans", "Plans"], ["/admin/storage", "Storage"],
   ["/admin/payments", "Payments"], ["/admin/templates", "Templates"], ["/admin/logs", "System logs"],
 ] as const;
 

@@ -13,8 +13,9 @@ import { PARENT_TYPES, SYSTEM_PAGES, nodeSchema, sectionSchema, siteConfigSchema
 import { SECTION_MAP, createSection, defaultSystemSections, newSectionId } from "@/lib/editor/sections";
 import {
   CONTAINER_PRESETS, cloneNode, cloneSection, createColumns, createCustomSection, createForm, createNode, duplicateNode, findNode, insertNode, insertRelative, insideForm,
-  moveNode, nodePath, removeNode, setStyleValue, shiftNode, updateNode, compactForBar, starterBar, createProductGrid, productGridToCustom, groupNodes, ungroupNode, moveToEdge, effectiveStyle, findParent, type DropPosition,
+  moveNode, nodePath, removeNode, setStyleValue, shiftNode, updateNode, compactForBar, starterBar, createProductGrid, groupNodes, ungroupNode, moveToEdge, effectiveStyle, findParent, type DropPosition,
 } from "@/lib/editor/nodes";
+import { canCustomise, sectionToCustom } from "@/lib/editor/convert";
 import type { StorefrontCtx } from "@/components/storefront/types";
 import { themeVars } from "@/components/storefront/theme";
 import { Button, cn } from "@/components/ui";
@@ -480,16 +481,23 @@ export function Editor({ initialConfig, ctx: baseCtx, previewBase, status, canPu
     return null;
   }
 
-  /** Product grid section → custom layout with an editable card design. */
-  function customiseGrid(id: string) {
+  /** Template section → custom layout with the same look, made of editable elements. */
+  function customiseSection(id: string) {
     const src = page.sections.find((x) => x.id === id);
     if (!src) return;
-    const next = productGridToCustom(src, newSectionId("custom"));
+    const next = sectionToCustom(src, newSectionId("custom"), baseCtx.store);
+    if (!next) return;
     commitPage((secs) => secs.map((x) => (x.id === id ? next : x)));
-    const grid = next.nodes?.[0]?.children?.find((n) => n.type === "products");
-    const card = grid?.children?.[0];
-    setSelection(card ? { kind: "node", sectionId: next.id, nodeId: card.id } : { kind: "section", id: next.id });
-    flash("Done — the first card is the design for every product. Click inside it to edit; Undo (⌘Z) switches back.");
+    if (src.type === "product-grid") {
+      const grid = next.nodes?.[0]?.children?.find((n) => n.type === "products");
+      const card = grid?.children?.[0];
+      setSelection(card ? { kind: "node", sectionId: next.id, nodeId: card.id } : { kind: "section", id: next.id });
+      flash("Done — the first card is the design for every product. Click inside it to edit; Undo (⌘Z) switches back.");
+      return;
+    }
+    const first = next.nodes?.[0];
+    setSelection(first ? { kind: "node", sectionId: next.id, nodeId: first.id } : { kind: "section", id: next.id });
+    flash("Done — every part of this section is now an element. Drag in new elements from the panel; Undo (⌘Z) switches back.");
   }
 
   // ─── Copy & paste ───────────────────────────────────────────────────────
@@ -1012,7 +1020,7 @@ export function Editor({ initialConfig, ctx: baseCtx, previewBase, status, canPu
                 onSaveBlock={selection?.kind === "section" ? () => actions.onSaveBlock(selection.id) : undefined}
                 onCopy={selection?.kind === "section" && !SECTION_MAP[selectedSection.type]?.system ? () => copySelection() : undefined}
                 setTw={(v) => updateSection(selectedTarget, (s) => ({ ...s, tw: v.trim() ? v : undefined }), `stw:${selectedTarget}`)}
-                onCustomise={selection?.kind === "section" && selectedSection.type === "product-grid" ? () => customiseGrid(selection.id) : undefined}
+                onCustomise={selection?.kind === "section" && canCustomise(selectedSection.type) ? () => customiseSection(selection.id) : undefined}
               />
             ) : selection?.kind === "theme" ? (
               <ThemeProperties

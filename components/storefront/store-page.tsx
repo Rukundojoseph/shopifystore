@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { appUrl } from "@/lib/urls";
 import { fontsInDesign, googleFontsHref } from "@/lib/editor/fonts";
 import { loadStorefront } from "@/lib/storefront/data";
 import { tailwindCss } from "@/lib/storefront/tailwind-css";
@@ -45,7 +46,7 @@ export async function StorePage({
           previewing || data.store.status !== "PUBLISHED" ? (
             <div key="draft-banner" className="bg-amber-400 px-4 py-2 text-center text-xs font-semibold text-amber-950">
               Draft preview — only store members can see this.{" "}
-              <a href={`${process.env.NEXT_PUBLIC_APP_URL ?? ""}/store-builder/editor`} className="underline">Back to editor</a>
+              <a href={appUrl("/store-builder/editor")} className="underline">Back to editor</a>
             </div>
           ) : null
         }

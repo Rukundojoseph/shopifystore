@@ -381,3 +381,111 @@ describe("custom Tailwind classes", async () => {
     expect(await tailwindCss([])).toBe("");
   });
 });
+
+describe("editor number fields", async () => {
+  const { parseNumberDraft, commitNumberDraft } = await import("@/lib/editor/number");
+  it("does not commit partial values below the minimum while typing", () => {
+    expect(parseNumberDraft("2", 6, 200)).toEqual({ kind: "value", value: 2, inRange: false });
+    expect(parseNumberDraft("24", 6, 200)).toEqual({ kind: "value", value: 24, inRange: true });
+    expect(parseNumberDraft("-", -5, 30)).toEqual({ kind: "incomplete" });
+    expect(parseNumberDraft("1.", 0, 4)).toEqual({ kind: "incomplete" });
+  });
+  it("clamps on blur", () => {
+    expect(commitNumberDraft("2", 6, 200)).toBe(6);
+    expect(commitNumberDraft("999", 6, 200)).toBe(200);
+    expect(commitNumberDraft("", 6, 200)).toBeUndefined();
+    expect(commitNumberDraft("1.", 0, 4)).toBe(1);
+    expect(commitNumberDraft("-", 0, 4)).toBeNull();
+  });
+});
+
+describe("customise template sections", async () => {
+  const { sectionSchema } = await import("@/lib/editor/schema");
+  const { canCustomise, sectionToCustom } = await import("@/lib/editor/convert");
+  const store = { phone: "0788123456", email: "shop@example.com", location: "Kigali" };
+  for (const def of SECTION_DEFS.filter((d) => canCustomise(d.type))) {
+    it(`converts ${def.type} into a valid custom layout`, () => {
+      const out = sectionToCustom(createSection(def.type, def.type === "gallery" ? { images: [{ image: "/uploads/a.jpg", caption: "A" }] } : def.type === "hero" ? { layout: "split" } : {}), "custom-test", store);
+      expect(out?.type).toBe("custom");
+      expect(out?.nodes?.length).toBeGreaterThan(0);
+      expect(sectionSchema.safeParse(out).success).toBe(true);
+    });
+  }
+  it("covers the template sections and skips global/system ones", () => {
+    for (const t of ["hero", "features", "text", "image", "gallery", "promo-banner", "testimonials", "newsletter", "contact", "button", "spacer", "announcement", "product-grid"]) expect(canCustomise(t)).toBe(true);
+    for (const t of ["header", "footer", "custom", "shop-main", "categories"]) expect(canCustomise(t)).toBe(false);
+    expect(sectionToCustom(createSection("header"), "custom-x")).toBeNull();
+  });
+});
+
+describe("storage files", async () => {
+  const { sniffFile, isValidKey, keyFromUrl } = await import("@/lib/storage");
+  const id = "123e4567-e89b-12d3-a456-426614174000";
+  it("accepts PDFs as documents and rejects other files", () => {
+    expect(sniffFile(Buffer.from("%PDF-1.7\n%âãÏÓ\n"))?.kind).toBe("document");
+    expect(sniffFile(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]))?.kind).toBe("image");
+    expect(sniffFile(Buffer.from("<html><script>alert(1)</script>"))).toBeNull();
+  });
+  it("only deletes well-formed keys", () => {
+    expect(isValidKey(`${id}/${id}.pdf`)).toBe(true);
+    expect(isValidKey(`${id}/../../etc/passwd`)).toBe(false);
+    expect(isValidKey(`../${id}.jpg`)).toBe(false);
+    expect(keyFromUrl(`/uploads/${id}/${id}.jpg`)).toBe(`${id}/${id}.jpg`);
+    expect(keyFromUrl(`https://x.supabase.co/storage/v1/object/public/media/${id}/${id}.png`)).toBe(`${id}/${id}.png`);
+    expect(keyFromUrl("https://images.unsplash.com/photo.jpg")).toBeNull();
+  });
+});
+
+describe("platform and store URLs per environment", () => {
+  const load = async (env: Record<string, string>) => {
+    const { vi } = await import("vitest");
+    vi.resetModules();
+    for (const k of ["NEXT_PUBLIC_APP_URL", "NEXT_PUBLIC_ROOT_DOMAIN", "NEXT_PUBLIC_VERCEL_ENV", "NEXT_PUBLIC_VERCEL_URL", "NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL", "NEXT_PUBLIC_STORE_SUBDOMAINS"]) vi.stubEnv(k, env[k] ?? "");
+    const mod = await import("@/lib/urls");
+    vi.unstubAllEnvs();
+    return mod;
+  };
+  it("uses the Vercel production domain and /s/ paths when env vars are missing or still localhost", async () => {
+    const u = await load({ NEXT_PUBLIC_VERCEL_ENV: "production", NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL: "shop.vercel.app", NEXT_PUBLIC_APP_URL: "http://localhost:3000", NEXT_PUBLIC_ROOT_DOMAIN: "localhost:3000" });
+    expect(u.appUrl("/reset-password")).toBe("https://shop.vercel.app/reset-password");
+    expect(u.storeUrl("kigali")).toBe("https://shop.vercel.app/s/kigali");
+    expect(u.storeDashboardUrl("kigali")).toBe("https://shop.vercel.app/dashboard");
+  });
+  it("uses subdomains on a real domain", async () => {
+    const u = await load({ NEXT_PUBLIC_VERCEL_ENV: "production", NEXT_PUBLIC_APP_URL: "https://storehub.rw/", NEXT_PUBLIC_ROOT_DOMAIN: "storehub.rw" });
+    expect(u.appUrl("/login")).toBe("https://storehub.rw/login");
+    expect(u.storeUrl("kigali", "/dashboard")).toBe("https://kigali.storehub.rw/dashboard");
+  });
+  it("keeps localhost in development", async () => {
+    const u = await load({});
+    expect(u.storeUrl("kigali")).toBe("http://kigali.localhost:3000");
+  });
+});
+
+describe("image compression", async () => {
+  const sharp = (await import("sharp")).default;
+  const { prepareFile, MAX_IMAGE_DIMENSION } = await import("@/lib/storage");
+  it("converts large photos to WebP, scaled down and smaller", async () => {
+    const png = await sharp({ create: { width: 3000, height: 1500, channels: 3, background: { r: 200, g: 120, b: 40 } } }).png().toBuffer();
+    const out = await prepareFile(png, "image");
+    expect(out.mime).toBe("image/webp");
+    expect(out.ext).toBe("webp");
+    expect(out.buf.length).toBeLessThan(png.length);
+    const meta = await sharp(out.buf).metadata();
+    expect(meta.format).toBe("webp");
+    expect(meta.width).toBe(MAX_IMAGE_DIMENSION);
+    expect(meta.height).toBe(1000);
+  });
+  it("keeps transparency and never enlarges small images", async () => {
+    const png = await sharp({ create: { width: 120, height: 80, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+    const meta = await sharp((await prepareFile(png, "image")).buf).metadata();
+    expect(meta.width).toBe(120);
+    expect(meta.hasAlpha).toBe(true);
+  });
+  it("stores PDFs unchanged", async () => {
+    const pdf = Buffer.from("%PDF-1.7\n" + "x".repeat(100));
+    const out = await prepareFile(pdf, "any");
+    expect(out.kind).toBe("document");
+    expect(out.buf.equals(pdf)).toBe(true);
+  });
+});

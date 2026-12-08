@@ -1,5 +1,6 @@
 "use server";
 
+import { ROOT_HOST } from "@/lib/urls";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -59,7 +60,7 @@ export async function addDomainAction(_: FormState, form: FormData): Promise<For
   const { store, user } = await assertStorePermission("store.settings");
   const domain = String(form.get("domain") ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "");
   if (!domainRe.test(domain)) return { error: "Enter a domain like mystore.rw" };
-  const root = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost").split(":")[0];
+  const root = ROOT_HOST;
   if (domain === root || domain.endsWith(`.${root}`)) return { error: "Use your own domain, not a platform subdomain." };
   const { plan } = await getStorePlan(store.id);
   if (!plan?.allowCustomDomain) return { error: "Custom domains are available on the Business plan and above." };

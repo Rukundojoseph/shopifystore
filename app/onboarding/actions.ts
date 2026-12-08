@@ -9,6 +9,7 @@ import { isValidStoreSlug, slugify } from "@/lib/slug";
 import { parseBusinessPhone } from "@/lib/phone";
 import { buildSiteConfig, templateForCategory } from "@/templates";
 import { ACTIVE_STORE_COOKIE } from "@/lib/tenants";
+import { ROOT_HOST } from "@/lib/urls";
 import { audit } from "@/lib/audit";
 import { BUSINESS_CATEGORIES } from "@/lib/categories";
 import type { FormState } from "@/components/ui/form-message";
@@ -51,7 +52,6 @@ export async function createStoreAction(_: FormState, form: FormData): Promise<F
   if (owned >= 5) return { error: "You can create up to 5 stores per account." };
 
   const templateKey = templateForCategory(d.category);
-  const root = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000";
   const starter = await db.subscriptionPlan.findUnique({ where: { key: "starter" } });
 
   try {
@@ -72,7 +72,7 @@ export async function createStoreAction(_: FormState, form: FormData): Promise<F
           draftConfig: buildSiteConfig(templateKey, d.name, d.description),
           members: { create: { userId: user.id, role: "OWNER" } },
           settings: { create: { deliveryFee: 2000, freeDeliveryOver: 50000 } },
-          domains: { create: { domain: `${slug}.${root.split(":")[0]}`, type: "SUBDOMAIN", verifiedAt: new Date(), isPrimary: true } },
+          domains: { create: { domain: `${slug}.${ROOT_HOST}`, type: "SUBDOMAIN", verifiedAt: new Date(), isPrimary: true } },
         },
       });
       if (starter) await tx.subscription.create({ data: { storeId: store.id, planId: starter.id, status: "ACTIVE" } });

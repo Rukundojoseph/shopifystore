@@ -3,10 +3,11 @@
 
 import { useRef, useState } from "react";
 import { ImagePlus, Loader2, X, GripVertical } from "lucide-react";
+import { compressImageForUpload } from "./compress-image";
 
 export async function uploadImage(file: File): Promise<string> {
   const fd = new FormData();
-  fd.append("file", file);
+  fd.append("file", await compressImageForUpload(file));
   const res = await fetch("/api/upload", { method: "POST", body: fd });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error ?? "Upload failed");
@@ -71,7 +72,7 @@ export function ImageUploader({ value, onChange, max = 10 }: { value: string[]; 
         )}
       </div>
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={(e) => onFiles(e.target.files)} />
-      <p className="mt-2 text-xs text-zinc-500">JPG, PNG or WebP, up to 5 MB. Drag to reorder — the first image is the main one.</p>
+      <p className="mt-2 text-xs text-zinc-500">JPG, PNG or WebP, up to 10 MB — photos are compressed automatically. Drag to reorder — the first image is the main one.</p>
       {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
     </div>
   );

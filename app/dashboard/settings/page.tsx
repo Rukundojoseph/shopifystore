@@ -4,7 +4,7 @@ import { momoAvailable } from "@/lib/payments/momo";
 import { Badge, Card, CardHeader, PageHeader } from "@/components/ui";
 import { AddDomainForm, CommerceForm, StoreDetailsForm } from "./forms";
 import { removeDomainAction } from "./actions";
-import { ROOT_DOMAIN } from "@/lib/urls";
+import { ROOT_HOST } from "@/lib/urls";
 
 export const metadata = { title: "Settings" };
 
@@ -40,7 +40,7 @@ export default async function SettingsPage() {
             ))}
           </ul>
           <div className="border-t border-zinc-100 px-5 pt-4 text-sm text-zinc-600">
-            To connect your own domain, add a <b>CNAME</b> record for <code>www</code> pointing to <code>stores.{ROOT_DOMAIN.split(":")[0]}</code> (or an A record for the root domain as provided by support), then add it below.
+            To connect your own domain, add a <b>CNAME</b> record for <code>www</code> pointing to <code>{ROOT_HOST.endsWith(".vercel.app") ? "cname.vercel-dns.com" : `stores.${ROOT_HOST}`}</code> (or an A record for the root domain as provided by support), then add it below.
           </div>
           <AddDomainForm />
         </Card>
