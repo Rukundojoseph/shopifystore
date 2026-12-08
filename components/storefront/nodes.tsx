@@ -6,6 +6,7 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type Form
 import {
   Star, Heart, Truck, Phone, Mail, MapPin, Check, ShieldCheck, Clock, Gift, ShoppingBag, Sparkles, Smartphone, MessageCircle,
   Award, Leaf, Zap, ThumbsUp, Package, CreditCard, Instagram, Facebook, ArrowRight, Plus, ImageIcon, PlayCircle, Search, Menu, X,
+  ArrowLeft, ChevronRight, ChevronLeft, ShoppingCart, Download, ExternalLink, FileText, Send, Calendar, Eye, Lock, User,
 } from "lucide-react";
 import { safeHref, safeImage, type Condition, type Device, type LayoutNode, type ResponsiveStyle } from "@/lib/editor/schema";
 import { effectiveStyle } from "@/lib/editor/nodes";
@@ -26,7 +27,9 @@ export const NODE_ICONS = {
   star: Star, heart: Heart, truck: Truck, phone: Phone, mail: Mail, "map-pin": MapPin, check: Check, shield: ShieldCheck,
   clock: Clock, gift: Gift, bag: ShoppingBag, sparkles: Sparkles, smartphone: Smartphone, chat: MessageCircle, award: Award,
   leaf: Leaf, zap: Zap, "thumbs-up": ThumbsUp, package: Package, card: CreditCard, instagram: Instagram, facebook: Facebook,
-  "arrow-right": ArrowRight, plus: Plus,
+  "arrow-right": ArrowRight, plus: Plus, "arrow-left": ArrowLeft, "chevron-right": ChevronRight, "chevron-left": ChevronLeft,
+  cart: ShoppingCart, download: Download, external: ExternalLink, file: FileText, send: Send, calendar: Calendar, eye: Eye,
+  lock: Lock, user: User,
 } as const;
 
 const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p"]);
@@ -213,6 +216,18 @@ function buttonClass(node: LayoutNode) {
   const tw = twOf(node);
   return `sf-btn sf-btn-${variant}${size}${tw ? ` ${tw}` : ""}`;
 }
+/** Uploaded documents (PDFs) open in a new tab instead of client-side navigation. */
+const isFileLink = (link: string) => /^\/uploads\/|\/storage\/v1\/object\/public\/|\.pdf(\?|#|$)/i.test(link);
+
+function BtnIcon({ name, size }: { name: string; size: number }) {
+  const Icon = (NODE_ICONS as Record<string, typeof Star | undefined>)[name];
+  return Icon ? <Icon aria-hidden className="sf-btn-icon" style={{ width: size, height: size, flexShrink: 0 }} /> : null;
+}
+/** A button's label with its optional icons before / after (props iconLeft, iconRight, iconSize). */
+function withIcons(node: LayoutNode, label: ReactNode) {
+  const size = num(node, "iconSize", 16, 8, 64);
+  return <><BtnIcon name={s(node, "iconLeft")} size={size} />{label}<BtnIcon name={s(node, "iconRight")} size={size} /></>;
+}
 const fieldClass = (n: LayoutNode) => cx("sf-input", twOf(n));
 
 function Label({ node }: { node: LayoutNode }) {
@@ -392,7 +407,7 @@ function ProductButtonNode({ node, ctx }: { node: LayoutNode; ctx: StorefrontCtx
   const text = s(node, "text") || "Add to cart";
   if (s(node, "action") === "view" || p.hasVariants || !p.inStock) {
     const label = s(node, "action") === "view" ? text : !p.inStock ? "Sold out" : "Choose options";
-    return <Link href={page} className={buttonClass(node)} aria-disabled={!p.inStock || undefined}>{label}</Link>;
+    return <Link href={page} className={buttonClass(node)} aria-disabled={!p.inStock || undefined}>{withIcons(node, label)}</Link>;
   }
   return (
     <button
@@ -407,7 +422,7 @@ function ProductButtonNode({ node, ctx }: { node: LayoutNode; ctx: StorefrontCtx
         setTimeout(() => setAdded(false), 1500);
       }}
     >
-      {added ? "Added ✓" : text}
+      {withIcons(node, added ? "Added ✓" : text)}
     </button>
   );
 }
@@ -466,11 +481,17 @@ function NodeContent({ node, ctx }: { node: LayoutNode; ctx: StorefrontCtx }) {
     }
     case "button":
       return s(node, "action") === "submit" ? (
-        <button type="submit" className={buttonClass(node)}><Editable k="text" value={s(node, "text")} /></button>
+        <button type="submit" className={buttonClass(node)}>{withIcons(node, <Editable k="text" value={s(node, "text")} />)}</button>
       ) : (
-        <Link href={href(ctx, safeHref(s(node, "link"), "/products"))} className={buttonClass(node)}>
-          <Editable k="text" value={s(node, "text")} />
-        </Link>
+        isFileLink(s(node, "link")) ? (
+          <a href={safeHref(s(node, "link"), "/products")} target="_blank" rel="noopener noreferrer" className={buttonClass(node)}>
+            {withIcons(node, <Editable k="text" value={s(node, "text")} />)}
+          </a>
+        ) : (
+          <Link href={href(ctx, safeHref(s(node, "link"), "/products"))} className={buttonClass(node)}>
+            {withIcons(node, <Editable k="text" value={s(node, "text")} />)}
+          </Link>
+        )
       );
     case "spacer":
       return null;

@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { Link2, Link2Off, Monitor, RotateCcw, Smartphone, Tablet } from "lucide-react";
 import { COLOR_TOKENS, type Device } from "@/lib/editor/schema";
+import { commitNumberDraft, parseNumberDraft } from "@/lib/editor/number";
 import { cn } from "@/components/ui";
 
 // Small, reusable inputs for the Style / Advanced tabs.
@@ -62,23 +63,38 @@ export function ButtonGroup<T extends string>({ value, options, onChange }: { va
   );
 }
 
+/**
+ * Typing state for a number field: the text is kept locally while focused and
+ * only complete, in-range values are committed live; anything else is clamped
+ * when the field loses focus (or on Enter).
+ */
+function useNumberDraft(value: number | undefined, onCommit: (v: number | undefined) => void, min?: number, max?: number) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return {
+    value: draft ?? (value ?? ""),
+    onFocus: () => setDraft(value === undefined ? "" : String(value)),
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      const raw = e.target.value;
+      setDraft(raw);
+      const r = parseNumberDraft(raw, min, max);
+      if (r.kind === "value" && r.inRange && r.value !== value) onCommit(r.value);
+    },
+    onBlur: () => {
+      if (draft !== null) {
+        const v = commitNumberDraft(draft, min, max);
+        if (v !== null && v !== value) onCommit(v);
+      }
+      setDraft(null);
+    },
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === "Enter") e.currentTarget.blur(); },
+  };
+}
+
 export function NumberInput({ value, onChange, min, max, step = 1, placeholder, suffix }: { value: number | undefined; onChange: (v: number | undefined) => void; min?: number; max?: number; step?: number; placeholder?: string; suffix?: string }) {
+  const draft = useNumberDraft(value, onChange, min, max);
   return (
     <div className="flex items-center gap-1">
-      <input
-        type="number"
-        className={inputCls}
-        value={value ?? ""}
-        min={min}
-        max={max}
-        step={step}
-        placeholder={placeholder ?? "Auto"}
-        onChange={(e) => {
-          if (e.target.value === "") return onChange(undefined);
-          const n = Number(e.target.value);
-          if (Number.isFinite(n)) onChange(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n)));
-        }}
-      />
+      <input type="number" className={inputCls} min={min} max={max} step={step} placeholder={placeholder ?? "Auto"} {...draft} />
       {suffix && <span className="text-[11px] text-zinc-400">{suffix}</span>}
     </div>
   );
@@ -88,21 +104,10 @@ const LENGTH_UNITS = ["px", "%", "em", "rem", "vw", "vh"] as const;
 
 export function LengthInput({ value, onChange, units = LENGTH_UNITS, min = -5000, max = 5000 }: { value: Length | undefined; onChange: (v: Length | undefined) => void; units?: readonly string[]; min?: number; max?: number }) {
   const unit = value?.u ?? units[0];
+  const draft = useNumberDraft(value?.v, (n) => onChange(n === undefined ? undefined : { v: n, u: unit }), min, max);
   return (
     <div className="flex items-center gap-1">
-      <input
-        type="number"
-        className={inputCls}
-        value={value?.v ?? ""}
-        min={min}
-        max={max}
-        placeholder="Auto"
-        onChange={(e) => {
-          if (e.target.value === "") return onChange(undefined);
-          const n = Number(e.target.value);
-          if (Number.isFinite(n)) onChange({ v: Math.min(max, Math.max(min, n)), u: unit });
-        }}
-      />
+      <input type="number" className={inputCls} min={min} max={max} placeholder="Auto" {...draft} />
       <select className={cn(inputCls, "w-14 px-1")} value={unit} onChange={(e) => onChange({ v: value?.v ?? 0, u: e.target.value })} aria-label="Unit">
         {units.map((u) => <option key={u}>{u}</option>)}
       </select>
@@ -110,21 +115,26 @@ export function LengthInput({ value, onChange, units = LENGTH_UNITS, min = -5000
   );
 }
 
+function BoxSide({ value, onCommit, min, max }: { value: number | undefined; onCommit: (v: number | undefined) => void; min: number; max: number }) {
+  const draft = useNumberDraft(value, onCommit, min, max);
+  return <input type="number" className={cn(inputCls, "px-1 text-center")} min={min} max={max} placeholder="–" {...draft} />;
+}
+
 /** Elementor-style four-sided spacing input with a link toggle. */
 export function BoxInput({ value, onChange, allowNegative }: { value: Box | undefined; onChange: (v: Box | undefined) => void; allowNegative?: boolean }) {
   const [linked, setLinked] = useState(() => !value || (value.t === value.r && value.r === value.b && value.b === value.l));
   const v: Box = value ?? { t: 0, r: 0, b: 0, l: 0, u: "px" };
   const min = allowNegative ? -2000 : 0;
-  const set = (side: "t" | "r" | "b" | "l", raw: string) => {
-    if (raw === "" && linked) return onChange(undefined);
-    const n = Math.min(2000, Math.max(min, Number(raw) || 0));
-    onChange(linked ? { ...v, t: n, r: n, b: n, l: n } : { ...v, [side]: n });
+  const set = (side: "t" | "r" | "b" | "l", n: number | undefined) => {
+    if (n === undefined && linked) return onChange(undefined);
+    const x = n ?? 0;
+    onChange(linked ? { ...v, t: x, r: x, b: x, l: x } : { ...v, [side]: x });
   };
   return (
     <div className="flex items-end gap-1">
       {(["t", "r", "b", "l"] as const).map((side) => (
         <label key={side} className="flex flex-1 flex-col items-center gap-0.5">
-          <input type="number" className={cn(inputCls, "px-1 text-center")} min={min} max={2000} value={value ? v[side] : ""} placeholder="–" onChange={(e) => set(side, e.target.value)} />
+          <BoxSide value={value ? v[side] : undefined} onCommit={(n) => set(side, n)} min={min} max={2000} />
           <span className="text-[10px] uppercase text-zinc-400">{{ t: "Top", r: "Right", b: "Bottom", l: "Left" }[side]}</span>
         </label>
       ))}

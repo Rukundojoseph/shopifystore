@@ -57,6 +57,8 @@ const BUTTON_PRESETS: { label: string; props: Record<string, string> }[] = [
   { label: "Dark", props: { variant: "dark", text: "Get started" } },
   { label: "Large", props: { variant: "solid", size: "lg", text: "Order now" } },
   { label: "Text link", props: { variant: "link", text: "Read more" } },
+  { label: "With arrow", props: { variant: "solid", text: "Shop now", iconRight: "arrow-right" } },
+  { label: "With cart icon", props: { variant: "dark", text: "Add to cart", iconLeft: "cart" } },
 ];
 
 function LibraryItem({ def, onAdd }: { def: SectionDef; onAdd: (type: string) => void }) {
@@ -168,7 +170,7 @@ export function ComponentLibrary({ onAdd, onAddElement, saved, onDeleteSaved }: 
           {BUTTON_PRESETS.map((b) => (
             <Tile key={b.label} id={`el:button:${b.label}`} spec={{ element: "button", props: b.props }} label={`${b.label} button`} onAdd={onAddElement} className="py-2.5">
               <span className={cn("rounded px-2 py-1 text-[10px] font-semibold",
-                b.props.variant === "solid" ? "bg-brand-600 text-white" : b.props.variant === "secondary" ? "bg-zinc-100 text-zinc-800" : b.props.variant === "outline" ? "border border-zinc-800" : b.props.variant === "dark" ? "bg-zinc-900 text-white" : "text-brand-700 underline")}>{b.props.text}</span>
+                b.props.variant === "solid" ? "bg-brand-600 text-white" : b.props.variant === "secondary" ? "bg-zinc-100 text-zinc-800" : b.props.variant === "outline" ? "border border-zinc-800" : b.props.variant === "dark" ? "bg-zinc-900 text-white" : "text-brand-700 underline")}>{b.props.iconLeft ? "🛒 " : ""}{b.props.text}{b.props.iconRight ? " →" : ""}</span>
               {b.label}
             </Tile>
           ))}

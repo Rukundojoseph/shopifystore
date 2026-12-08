@@ -10,7 +10,7 @@ import { slugify } from "@/lib/slug";
 import { checkSlugAction, createStoreAction } from "./actions";
 
 const STEPS = ["Business", "Contact", "Store address"];
-const ROOT = process.env.NEXT_PUBLIC_ROOT_DOMAIN || "localhost:3000";
+import { APP_URL, ROOT_HOST, STORE_SUBDOMAINS } from "@/lib/urls";
 
 export function OnboardingWizard({ defaultEmail }: { defaultEmail: string }) {
   const [state, action] = useActionState(createStoreAction, undefined);
@@ -94,6 +94,7 @@ export function OnboardingWizard({ defaultEmail }: { defaultEmail: string }) {
         <div data-step="2" className={cn("flex flex-col gap-4", step !== 2 && "hidden")}>
           <Field label="Store address" error={fe.slug ?? (slugStatus && !slugStatus.ok ? slugStatus.message : null)} hint={slugStatus?.ok ? <span className="text-green-700">✓ {slugStatus.message}</span> : "You can connect your own domain later"}>
             <div className="flex items-center rounded-lg border border-zinc-300 bg-white shadow-sm focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20">
+              {!STORE_SUBDOMAINS && <span className="pl-3 text-sm text-zinc-500">{new URL(APP_URL).host}/s/</span>}
               <input
                 name="slug"
                 required
@@ -101,7 +102,7 @@ export function OnboardingWizard({ defaultEmail }: { defaultEmail: string }) {
                 onChange={(e) => { setSlugTouched(true); setSlug(slugify(e.target.value)); }}
                 className="h-10 min-w-0 flex-1 rounded-l-lg bg-transparent px-3 text-sm outline-none"
               />
-              <span className="flex items-center gap-2 pr-3 text-sm text-zinc-500">{checking && <Loader2 className="h-3.5 w-3.5 animate-spin" />}.{ROOT.split(":")[0]}</span>
+              <span className="flex items-center gap-2 pr-3 text-sm text-zinc-500">{checking && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{STORE_SUBDOMAINS ? `.${ROOT_HOST}` : ""}</span>
             </div>
           </Field>
           <p className="text-sm text-zinc-500">Next you&apos;ll pick a design template. Your store stays private until you publish it.</p>

@@ -41,6 +41,7 @@ export type StorefrontCtx = {
 
 export function href(ctx: Pick<StorefrontCtx, "base">, path: string): string {
   if (!path.startsWith("/") || path.startsWith("//")) return path;
-  if (!ctx.base) return path;
+  // Uploaded files are served from the platform root, not under the store's path.
+  if (!ctx.base || path.startsWith("/uploads/")) return path;
   return path === "/" ? ctx.base : ctx.base + path;
 }

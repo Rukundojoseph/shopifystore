@@ -74,6 +74,7 @@ export async function savePlanAction(form: FormData) {
     description: z.string().max(300),
     priceMonthly: z.coerce.number().int().min(0),
     maxProducts: z.string(),
+    storageLimitMb: z.coerce.number().int().min(1).max(1_000_000),
     features: z.string().max(3000),
   }).parse(Object.fromEntries(form));
   await db.subscriptionPlan.update({
@@ -81,6 +82,7 @@ export async function savePlanAction(form: FormData) {
     data: {
       name: d.name, description: d.description, priceMonthly: d.priceMonthly,
       maxProducts: d.maxProducts.trim() === "" ? null : Math.max(1, Number(d.maxProducts)),
+      storageLimitMb: d.storageLimitMb,
       allowMomo: form.get("allowMomo") === "on", allowCustomDomain: form.get("allowCustomDomain") === "on",
       allTemplates: form.get("allTemplates") === "on", isActive: form.get("isActive") === "on",
       features: d.features.split("\n").map((s) => s.trim()).filter(Boolean),
@@ -88,4 +90,16 @@ export async function savePlanAction(form: FormData) {
   });
   await audit({ action: "admin.plan.update", userId: admin.id, metadata: { planId: d.id } });
   revalidatePath("/admin/plans");
+}
+
+/** Per-store storage limit in MB; empty restores the plan's default. */
+export async function setStoreStorageLimitAction(form: FormData) {
+  const admin = await requirePlatformAdmin();
+  const d = z.object({ storeId: z.string().uuid(), limitMb: z.string().trim().max(10) }).parse(Object.fromEntries(form));
+  const limit = d.limitMb === "" ? null : Math.round(Number(d.limitMb));
+  if (limit !== null && (!Number.isFinite(limit) || limit < 1 || limit > 1_000_000)) throw new Error("Enter a storage limit between 1 and 1,000,000 MB");
+  await db.store.update({ where: { id: d.storeId }, data: { storageLimitMb: limit } });
+  await audit({ action: "admin.store.storage", userId: admin.id, storeId: d.storeId, metadata: { limitMb: limit } });
+  revalidatePath("/admin/stores");
+  revalidatePath("/admin/storage");
 }

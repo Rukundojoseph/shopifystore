@@ -5,14 +5,13 @@ import { usePathname } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
   LayoutDashboard, Package, Tags, Boxes, ShoppingCart, Users, CreditCard, Paintbrush, LayoutTemplate,
-  Settings, Gem, ExternalLink, Menu, X, LogOut, Shield, UserCircle, Inbox,
-} from "lucide-react";
+  Settings, Gem, ExternalLink, Menu, X, LogOut, Shield, UserCircle, Inbox, HardDrive } from "lucide-react";
 import type { StoreRole } from "@prisma/client";
 import { Logo, cn } from "@/components/ui";
 import { can, type Permission } from "@/lib/tenants/permissions";
 import { logoutAction } from "@/app/(auth)/actions";
 import { switchStoreAction } from "@/app/dashboard/actions";
-import { storeUrl } from "@/lib/urls";
+import { STORE_SUBDOMAINS, storeDashboardUrl, storeUrl } from "@/lib/urls";
 
 const NAV: { href: string; label: string; icon: typeof Package; perm?: Permission }[] = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -25,6 +24,7 @@ const NAV: { href: string; label: string; icon: typeof Package; perm?: Permissio
   { href: "/dashboard/payments", label: "Payments", icon: CreditCard, perm: "payments.view" },
   { href: "/store-builder/editor", label: "Website editor", icon: Paintbrush, perm: "store.design" },
   { href: "/store-builder/templates", label: "Templates", icon: LayoutTemplate, perm: "store.design" },
+  { href: "/dashboard/storage", label: "Storage", icon: HardDrive, perm: "products.manage" },
   { href: "/dashboard/settings", label: "Settings", icon: Settings, perm: "store.settings" },
   { href: "/dashboard/billing", label: "Plan & billing", icon: Gem, perm: "billing.manage" },
 ];
@@ -68,7 +68,7 @@ export function DashboardShell({ user, store, role, onStoreDomain, stores, unver
       <div className="rounded-lg border border-zinc-200 p-3">
         {stores.length > 1 && onStoreDomain ? (
           // On a store domain each store's dashboard lives on its own subdomain.
-          <select defaultValue={store.id} onChange={(e) => { const s = stores.find((x) => x.id === e.target.value); if (s) window.location.href = storeUrl(s.slug, "/dashboard"); }} className="w-full bg-transparent text-sm font-semibold outline-none" aria-label="Switch store">
+          <select defaultValue={store.id} onChange={(e) => { const s = stores.find((x) => x.id === e.target.value); if (s) window.location.href = storeDashboardUrl(s.slug); }} className="w-full bg-transparent text-sm font-semibold outline-none" aria-label="Switch store">
             {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         ) : stores.length > 1 ? (
@@ -84,7 +84,7 @@ export function DashboardShell({ user, store, role, onStoreDomain, stores, unver
           <span className={cn("font-medium", store.status === "PUBLISHED" ? "text-green-700" : "text-amber-700")}>{store.status === "PUBLISHED" ? "● Live" : "● Draft"}</span>
           <a href={store.status === "PUBLISHED" ? (onStoreDomain ? "/" : storeUrl(store.slug)) : onStoreDomain ? "/?preview=draft" : `/s/${store.slug}?preview=draft`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-900">View store <ExternalLink className="h-3 w-3" /></a>
         </div>
-        {!onStoreDomain && (
+        {!onStoreDomain && STORE_SUBDOMAINS && (
           <a href={storeUrl(store.slug, "/dashboard")} className="mt-2 block truncate border-t border-zinc-100 pt-2 text-[11px] text-zinc-500 hover:text-zinc-900" title="This store's dashboard on its own address">
             {storeUrl(store.slug, "/dashboard").replace(/^https?:\/\//, "")}
           </a>

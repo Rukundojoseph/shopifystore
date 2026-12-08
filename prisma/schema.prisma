@@ -88,6 +88,8 @@ model Store {
   currency     String      @default("RWF")
   status       StoreStatus @default(DRAFT)
   templateKey  String?
+  /** Admin override of the plan's storage limit, in MB (null = use the plan's). */
+  storageLimitMb Int?
 
   // Website builder: the layout is stored as JSON, never as raw HTML.
   draftConfig     Json?
@@ -419,6 +421,7 @@ model SubscriptionPlan {
   allowCustomDomain Boolean  @default(false)
   allowMomo         Boolean  @default(false)
   allTemplates      Boolean  @default(false)
+  storageLimitMb    Int      @default(100)
   features          String[]
   isActive          Boolean  @default(true)
   position          Int      @default(0)
@@ -461,6 +464,10 @@ model Media {
   id        String   @id @default(uuid()) @db.Uuid
   storeId   String   @db.Uuid
   url       String
+  /** Object key in storage ("<storeId>/<uuid>.<ext>"), used to delete the file. */
+  key       String?
+  /** "image" | "document" */
+  kind      String   @default("image")
   filename  String
   mimeType  String
   size      Int

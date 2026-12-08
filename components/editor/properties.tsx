@@ -9,6 +9,8 @@ import { FONTS } from "@/lib/editor/fonts";
 import { uploadImage } from "@/components/dashboard/image-uploader";
 import { cn } from "@/components/ui";
 import { slugify } from "@/lib/slug";
+import { NumberInput } from "./controls";
+import { MediaLibrary } from "./media-library";
 
 const input = "w-full rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20";
 const labelCls = "mb-1 block text-xs font-medium text-zinc-600";
@@ -18,6 +20,7 @@ export type LinkOption = { value: string; label: string };
 export function ImageField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [library, setLibrary] = useState(false);
   return (
     <div className="flex flex-col gap-2">
       {value ? (
@@ -37,6 +40,11 @@ export function ImageField({ value, onChange }: { value: string; onChange: (v: s
           e.target.value = "";
         }} />
       </label>
+      {library ? (
+        <MediaLibrary kind="image" onPick={(url) => { onChange(url); setLibrary(false); }} onClose={() => setLibrary(false)} />
+      ) : (
+        <button type="button" onClick={() => setLibrary(true)} className="text-left text-xs text-brand-700 hover:underline">Choose from your uploaded images</button>
+      )}
       <input className={input} placeholder="…or paste an https:// image URL" value={value} onChange={(e) => onChange(e.target.value)} />
       {error && <p className="text-xs text-red-600">{error}</p>}
     </div>
@@ -55,10 +63,16 @@ function ColorField({ value, onChange }: { value: string; onChange: (v: string) 
 
 export function LinkField({ value, onChange, links }: { value: string; onChange: (v: string) => void; links: LinkOption[] }) {
   const id = `links-${Math.abs(links.length)}`;
+  const [docs, setDocs] = useState(false);
   return (
     <>
       <input className={input} list={id} value={value} placeholder="/products or https://…" onChange={(e) => onChange(e.target.value)} />
       <datalist id={id}>{links.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}</datalist>
+      {docs ? (
+        <div className="mt-1"><MediaLibrary kind="document" onPick={(url) => { onChange(url); setDocs(false); }} onClose={() => setDocs(false)} /></div>
+      ) : (
+        <button type="button" onClick={() => setDocs(true)} className="mt-1 block text-left text-xs text-brand-700 hover:underline">Link to a document (PDF)…</button>
+      )}
     </>
   );
 }
@@ -110,7 +124,7 @@ function FieldControl({ field, value, onChange, categories, links }: { field: Fi
     case "link": return <LinkField value={str} onChange={onChange} links={links} />;
     case "color": return <ColorField value={str} onChange={onChange} />;
     case "image": return <ImageField value={str} onChange={onChange} />;
-    case "number": return <input type="number" className={input} min={field.min} max={field.max} step={field.step ?? 1} value={str} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} />;
+    case "number": return <NumberInput value={typeof value === "number" ? value : str === "" ? undefined : Number(str)} onChange={(v) => onChange(v ?? null)} min={field.min} max={field.max} step={field.step ?? 1} placeholder="" />;
     case "toggle":
       return (
         <button type="button" role="switch" aria-checked={value === true} onClick={() => onChange(!(value === true))} className={cn("relative h-5 w-9 rounded-full transition", value === true ? "bg-brand-600" : "bg-zinc-300")}>

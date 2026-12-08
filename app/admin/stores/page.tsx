@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { Badge, Button, Card, Input, PageHeader, Select, cn } from "@/components/ui";
 import { setStorePlanAction, setStoreStatusAction, verifyDomainAction } from "../actions";
 import { storeUrl } from "@/lib/urls";
+import { DEFAULT_STORAGE_LIMIT_MB, formatBytes } from "@/lib/storage/quota";
+import { StorageLimitForm, UsageBar } from "../storage/limit-form";
 
 export const metadata = { title: "Stores" };
 
@@ -26,6 +28,11 @@ export default async function AdminStores({ searchParams }: { searchParams: Prom
     db.subscriptionPlan.findMany({ orderBy: { position: "asc" } }),
     db.auditLog.findMany({ where: { action: "subscription.request" }, orderBy: { createdAt: "desc" }, take: 200 }),
   ]);
+  const usage = new Map(
+    (await db.media.groupBy({ by: ["storeId"], where: { storeId: { in: stores.map((s) => s.id) } }, _sum: { size: true } }))
+      .map((u) => [u.storeId, u._sum.size ?? 0]),
+  );
+  const starterLimit = plans.find((p) => p.key === "starter")?.storageLimitMb ?? DEFAULT_STORAGE_LIMIT_MB;
   const pendingReq = new Map<string, string>();
   for (const r of requests) if (r.storeId && !pendingReq.has(r.storeId)) pendingReq.set(r.storeId, (r.metadata as { plan?: string })?.plan ?? "");
 
@@ -42,6 +49,9 @@ export default async function AdminStores({ searchParams }: { searchParams: Prom
         {stores.map((s) => {
           const sub = s.subscriptions[0];
           const req = pendingReq.get(s.id);
+          const planLimitMb = sub?.plan.storageLimitMb ?? starterLimit;
+          const limitBytes = (s.storageLimitMb ?? planLimitMb) * 1024 * 1024;
+          const used = usage.get(s.id) ?? 0;
           return (
             <Card key={s.id} className="p-5">
               <div className="flex flex-wrap items-start gap-4">
@@ -70,6 +80,11 @@ export default async function AdminStores({ searchParams }: { searchParams: Prom
                     <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="trial" /> Trial</label>
                     <Button size="sm" variant="outline">Set plan</Button>
                   </form>
+                  <div className="flex flex-col gap-1">
+                    <p className="text-xs text-zinc-600">Storage: {formatBytes(used)} / {formatBytes(limitBytes)}{s.storageLimitMb != null ? " (custom)" : " (plan)"}</p>
+                    <UsageBar used={used} limit={limitBytes} />
+                    <StorageLimitForm storeId={s.id} override={s.storageLimitMb} planLimitMb={planLimitMb} />
+                  </div>
                   <form action={setStoreStatusAction} className="self-end">
                     <input type="hidden" name="id" value={s.id} /><input type="hidden" name="status" value={s.status === "SUSPENDED" ? "RESTORE" : "SUSPENDED"} />
                     <Button size="sm" variant={s.status === "SUSPENDED" ? "primary" : "danger"}>{s.status === "SUSPENDED" ? "Restore store" : "Suspend store"}</Button>
