@@ -514,3 +514,20 @@ describe("editor panel width", () => {
     expect(clampWidth(300.6, 220, 420)).toBe(301);
   });
 });
+
+describe("image upload fallback", () => {
+  it("keeps a verified image as-is when it can't be re-encoded", async () => {
+    const { prepareFile } = await import("@/lib/storage");
+    // A real PNG signature followed by bytes the decoder can't read.
+    const broken = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 7)]);
+    const r = await prepareFile(broken);
+    expect(r.mime).toBe("image/png");
+    expect(r.buf.length).toBe(broken.length);
+  });
+  it("still converts normal images to WebP", async () => {
+    const { prepareFile } = await import("@/lib/storage");
+    const sharp = (await import("sharp")).default;
+    const png = await sharp({ create: { width: 40, height: 30, channels: 3, background: "#123456" } }).png().toBuffer();
+    expect((await prepareFile(png)).mime).toBe("image/webp");
+  });
+});
