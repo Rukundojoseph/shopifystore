@@ -42,6 +42,18 @@ export function isMtnNumber(msisdn: string): boolean {
   return /^2507[89]\d{7}$/.test(msisdn);
 }
 
+export type MomoPhoneResult = { ok: true; value: string } | { ok: false; error: string };
+
+/** A store's MTN MoMo payout number: required, must be an MTN mobile. Returns MSISDN (2507XXXXXXXX). */
+export function parseMomoPhone(raw: string | null | undefined): MomoPhoneResult {
+  const s = (raw ?? "").trim();
+  if (!s) return { ok: false, error: "Enter the MTN MoMo number that should receive payments" };
+  const msisdn = normalizeRwandaPhone(s);
+  if (!msisdn) return { ok: false, error: "Enter a Rwandan mobile number, e.g. 078 123 4567" };
+  if (!isMtnNumber(msisdn)) return { ok: false, error: "MoMo payouts need an MTN number (078 or 079)" };
+  return { ok: true, value: msisdn };
+}
+
 /** "250788123456" or "+250788123456" → "0788 123 456"; other input is returned unchanged. */
 export function formatRwandaPhone(msisdn: string): string {
   const m = msisdn.replace(/^\+/, "").match(/^250([27]\d{2})(\d{3})(\d{3})$/);

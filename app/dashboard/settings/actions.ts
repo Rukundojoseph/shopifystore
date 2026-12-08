@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { assertStorePermission } from "@/lib/tenants";
-import { parseBusinessPhone } from "@/lib/phone";
+import { parseBusinessPhone, parseMomoPhone } from "@/lib/phone";
 import { getStorePlan } from "@/lib/plans";
 import { audit } from "@/lib/audit";
 import type { FormState } from "@/components/ui/form-message";
@@ -38,16 +38,27 @@ export async function saveCommerceSettingsAction(_: FormState, form: FormData): 
   const freeDeliveryOver = freeRaw === "" ? null : Math.max(0, Math.round(Number(freeRaw)));
   const acceptMomo = form.get("acceptMomo") === "on";
   const acceptCashOnDelivery = form.get("acceptCashOnDelivery") === "on";
+  const payoutRaw = String(form.get("momoPayoutPhone") ?? "").trim();
+  let momoPayoutPhone: string | null = null;
+  if (payoutRaw || acceptMomo) {
+    const p = parseMomoPhone(payoutRaw);
+    if (!p.ok) return { error: "Please fix the highlighted field.", fieldErrors: { momoPayoutPhone: p.error } };
+    momoPayoutPhone = p.value;
+  }
   if (!Number.isFinite(deliveryFee) || (freeDeliveryOver !== null && !Number.isFinite(freeDeliveryOver))) return { error: "Enter amounts as whole RWF" };
   if (!acceptMomo && !acceptCashOnDelivery) return { error: "Enable at least one payment method so customers can order." };
   if (acceptMomo) {
     const { plan } = await getStorePlan(store.id);
-    if (!plan?.allowMomo) return { error: `MTN MoMo checkout is available on the Business plan and above. Your plan: ${plan?.name ?? "Starter"}.` };
+    if (!plan?.allowMomo) {
+      // Keep the payout number so MoMo is ready once the store upgrades.
+      await db.storeSettings.upsert({ where: { storeId: store.id }, create: { storeId: store.id, momoPayoutPhone }, update: { momoPayoutPhone } });
+      return { error: `MTN MoMo checkout is available on the Business plan and above. Your plan: ${plan?.name ?? "Starter"}. Your payout number was saved.` };
+    }
   }
   await db.storeSettings.upsert({
     where: { storeId: store.id },
-    create: { storeId: store.id, deliveryFee, freeDeliveryOver, acceptMomo, acceptCashOnDelivery },
-    update: { deliveryFee, freeDeliveryOver, acceptMomo, acceptCashOnDelivery },
+    create: { storeId: store.id, deliveryFee, freeDeliveryOver, acceptMomo, acceptCashOnDelivery, momoPayoutPhone },
+    update: { deliveryFee, freeDeliveryOver, acceptMomo, acceptCashOnDelivery, momoPayoutPhone },
   });
   await audit({ action: "store.commerce_settings", userId: user.id, storeId: store.id, metadata: { deliveryFee, freeDeliveryOver, acceptMomo, acceptCashOnDelivery } });
   revalidatePath("/dashboard/settings");

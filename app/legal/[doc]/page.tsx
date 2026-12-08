@@ -1,6 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Logo } from "@/components/ui";
+import { getCurrentUser } from "@/lib/auth/session";
+import { MarketingHeader } from "@/components/marketing/header";
+import { MarketingFooter } from "@/components/marketing/footer";
 
 // NOTE: Starting drafts only. Have these reviewed by a Rwandan lawyer and align
 // them with your registration at the Data Protection and Privacy Office (dpo.gov.rw)
@@ -46,14 +47,24 @@ export async function generateMetadata({ params }: { params: Promise<{ doc: stri
 export default async function LegalPage({ params }: { params: Promise<{ doc: string }> }) {
   const doc = DOCS[(await params).doc];
   if (!doc) notFound();
+  const user = await getCurrentUser();
   return (
     <div className="min-h-screen bg-white">
-      <header className="border-b border-zinc-100 px-6 py-4"><Link href="/"><Logo /></Link></header>
-      <main className="mx-auto max-w-2xl px-4 py-12">
-        <h1 className="text-3xl font-bold">{doc.title}</h1>
-        <p className="mt-2 text-sm text-zinc-500">Draft — last updated {new Date().getFullYear()}</p>
-        {doc.body.map((s) => <section key={s.h} className="mt-8"><h2 className="font-semibold">{s.h}</h2><p className="mt-2 leading-relaxed text-zinc-700">{s.p}</p></section>)}
+      <MarketingHeader signedIn={!!user} />
+      <main className="mx-auto max-w-2xl px-4 pb-24 pt-14 sm:px-6">
+        <p className="text-sm font-semibold text-brand-700">Legal</p>
+        <h1 className="mt-2 text-4xl font-semibold tracking-tight">{doc.title}</h1>
+        <p className="mt-3 text-sm text-zinc-500">Draft — last updated {new Date().getFullYear()}</p>
+        <div className="mt-10 divide-y divide-zinc-100 border-t border-zinc-100">
+          {doc.body.map((s) => (
+            <section key={s.h} className="py-7">
+              <h2 className="font-semibold text-zinc-900">{s.h}</h2>
+              <p className="mt-2 leading-relaxed text-zinc-600">{s.p}</p>
+            </section>
+          ))}
+        </div>
       </main>
+      <MarketingFooter />
     </div>
   );
 }
