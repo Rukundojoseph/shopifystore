@@ -29,6 +29,11 @@ const WEBP_QUALITY = 80;
  * refused. Browsers already shrink photos before uploading them.
  */
 export const MAX_UNOPTIMIZED_BYTES = 4 * 1024 * 1024;
+/**
+ * WebP files the browser already shrank (≤ MAX_IMAGE_DIMENSION px and this
+ * size) are stored without re-encoding, which keeps uploads fast.
+ */
+export const MAX_READY_WEBP_BYTES = 2 * 1024 * 1024;
 
 export type FileKind = "image" | "document";
 export type Sniffed = { mime: string; ext: string; kind: FileKind };
@@ -40,6 +45,28 @@ export function sniffImage(buf: Buffer): { mime: string; ext: string } | null {
   if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { mime: "image/png", ext: "png" };
   if (buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP") return { mime: "image/webp", ext: "webp" };
   if (buf.subarray(0, 6).toString("ascii") === "GIF87a" || buf.subarray(0, 6).toString("ascii") === "GIF89a") return { mime: "image/gif", ext: "gif" };
+  return null;
+}
+
+/**
+ * Width and height of a WebP image, read from its header (no decoding).
+ * Handles lossy (VP8), lossless (VP8L) and extended (VP8X) files.
+ */
+export function webpDimensions(buf: Buffer): { width: number; height: number } | null {
+  if (buf.length < 30 || buf.subarray(0, 4).toString("ascii") !== "RIFF" || buf.subarray(8, 12).toString("ascii") !== "WEBP") return null;
+  const chunk = buf.subarray(12, 16).toString("ascii");
+  if (chunk === "VP8 ") {
+    if (buf[23] !== 0x9d || buf[24] !== 0x01 || buf[25] !== 0x2a) return null;
+    return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+  }
+  if (chunk === "VP8L") {
+    if (buf[20] !== 0x2f) return null;
+    const b0 = buf[21], b1 = buf[22], b2 = buf[23], b3 = buf[24];
+    return { width: 1 + (((b1 & 0x3f) << 8) | b0), height: 1 + (((b3 & 0x0f) << 10) | (b2 << 2) | ((b1 & 0xc0) >> 6)) };
+  }
+  if (chunk === "VP8X") {
+    return { width: 1 + buf.readUIntLE(24, 3), height: 1 + buf.readUIntLE(27, 3) };
+  }
   return null;
 }
 
@@ -133,6 +160,14 @@ export async function prepareFile(buf: Buffer, accept: "image" | "any" = "image"
     return { buf, mime: kind.mime, ext: kind.ext, kind: "document", originalSize: buf.length };
   }
   if (buf.length > MAX_UPLOAD_BYTES) throw new Error("Images must be 10 MB or smaller");
+  // Fast path: the browser already converted and resized it (see
+  // components/dashboard/compress-image.ts), so there's nothing to gain here.
+  if (kind.ext === "webp" && buf.length <= MAX_READY_WEBP_BYTES) {
+    const dim = webpDimensions(buf);
+    if (dim && dim.width > 0 && dim.height > 0 && dim.width <= MAX_IMAGE_DIMENSION && dim.height <= MAX_IMAGE_DIMENSION) {
+      return { buf, mime: "image/webp", ext: "webp", kind: "image", originalSize: buf.length };
+    }
+  }
   try {
     const out = await optimizeImage(buf, kind.ext);
     return { ...out, kind: "image", originalSize: buf.length };

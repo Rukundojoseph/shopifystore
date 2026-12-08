@@ -531,3 +531,26 @@ describe("image upload fallback", () => {
     expect((await prepareFile(png)).mime).toBe("image/webp");
   });
 });
+
+describe("WebP fast path", () => {
+  it("reads dimensions from lossy, lossless and extended WebP headers", async () => {
+    const { webpDimensions } = await import("@/lib/storage");
+    const sharp = (await import("sharp")).default;
+    const make = (w: number, h: number, opts: { lossless?: boolean; alpha?: boolean }) =>
+      sharp({ create: { width: w, height: h, channels: opts.alpha ? 4 : 3, background: opts.alpha ? { r: 1, g: 2, b: 3, alpha: 0.5 } : "#336699" } }).webp({ lossless: !!opts.lossless }).toBuffer();
+    expect(webpDimensions(await make(1234, 567, {}))).toEqual({ width: 1234, height: 567 });
+    expect(webpDimensions(await make(321, 2000, { lossless: true }))).toEqual({ width: 321, height: 2000 });
+    expect(webpDimensions(await make(800, 600, { alpha: true }))).toEqual({ width: 800, height: 600 });
+    expect(webpDimensions(Buffer.from("not a webp at all, just some text"))).toBeNull();
+  });
+  it("stores browser-converted WebP as is, and still shrinks oversized ones", async () => {
+    const { prepareFile, webpDimensions } = await import("@/lib/storage");
+    const sharp = (await import("sharp")).default;
+    const ready = await sharp({ create: { width: 1600, height: 900, channels: 3, background: "#aa3300" } }).webp({ quality: 82 }).toBuffer();
+    const r = await prepareFile(ready);
+    expect(r.buf.equals(ready)).toBe(true);
+    const huge = await sharp({ create: { width: 3000, height: 1000, channels: 3, background: "#00aa33" } }).webp().toBuffer();
+    const shrunk = await prepareFile(huge);
+    expect(webpDimensions(shrunk.buf)?.width).toBe(2000);
+  });
+});
