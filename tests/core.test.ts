@@ -489,3 +489,28 @@ describe("image compression", async () => {
     expect(out.buf.equals(pdf)).toBe(true);
   });
 });
+
+describe("MoMo payout number", () => {
+  it("accepts MTN numbers in any spelling and returns the MSISDN", async () => {
+    const { parseMomoPhone } = await import("@/lib/phone");
+    expect(parseMomoPhone("078 812 3456")).toEqual({ ok: true, value: "250788123456" });
+    expect(parseMomoPhone("+250 791 234 567")).toEqual({ ok: true, value: "250791234567" });
+  });
+  it("refuses empty, non-Rwandan and Airtel numbers", async () => {
+    const { parseMomoPhone } = await import("@/lib/phone");
+    expect(parseMomoPhone("").ok).toBe(false);
+    expect(parseMomoPhone("12345").ok).toBe(false);
+    const airtel = parseMomoPhone("0731234567");
+    expect(airtel.ok).toBe(false);
+    if (!airtel.ok) expect(airtel.error).toMatch(/MTN/);
+  });
+});
+
+describe("editor panel width", () => {
+  it("stays within its limits", async () => {
+    const { clampWidth } = await import("@/components/editor/use-panel-size");
+    expect(clampWidth(100, 220, 420)).toBe(220);
+    expect(clampWidth(999, 220, 420)).toBe(420);
+    expect(clampWidth(300.6, 220, 420)).toBe(301);
+  });
+});

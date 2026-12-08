@@ -26,19 +26,19 @@ enum UserStatus {
 }
 
 model User {
-  id              String       @id @default(uuid()) @db.Uuid
-  name            String
-  email           String       @unique
-  passwordHash    String
-  emailVerifiedAt DateTime?
-  role            PlatformRole @default(USER)
-  status          UserStatus   @default(ACTIVE)
-  phone           String?
+  id                 String       @id @default(uuid()) @db.Uuid
+  name               String
+  email              String       @unique
+  passwordHash       String
+  emailVerifiedAt    DateTime?
+  role               PlatformRole @default(USER)
+  status             UserStatus   @default(ACTIVE)
+  phone              String?
   /// Set for accounts created with a temporary password (e.g. the owner of an
   /// exported store); they must choose a new one before using the app.
-  mustChangePassword Boolean   @default(false)
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
+  mustChangePassword Boolean      @default(false)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
 
   memberships    StoreMember[]
   savedTemplates SavedTemplate[]
@@ -175,6 +175,8 @@ model StoreSettings {
   freeDeliveryOver     Int? // RWF; null = never free
   acceptMomo           Boolean  @default(true)
   acceptCashOnDelivery Boolean  @default(true)
+  /// The store's MTN MoMo number for payouts (MSISDN, 2507XXXXXXXX), chosen at onboarding.
+  momoPayoutPhone      String?
   // Reserved for when merchants get their own MTN collection accounts.
   // Must be encrypted with lib/security/crypto before storage.
   momoCredentialsEnc   String?

@@ -27,7 +27,7 @@ export function StoreDetailsForm({ store }: { store: Store }) {
   );
 }
 
-type Settings = { deliveryFee: number; freeDeliveryOver: number | null; acceptMomo: boolean; acceptCashOnDelivery: boolean };
+type Settings = { deliveryFee: number; freeDeliveryOver: number | null; acceptMomo: boolean; acceptCashOnDelivery: boolean; momoPayoutPhone?: string | null };
 
 export function CommerceForm({ settings, momoNote }: { settings: Settings; momoNote: string }) {
   const [state, action] = useActionState(saveCommerceSettingsAction, undefined);
@@ -40,10 +40,17 @@ export function CommerceForm({ settings, momoNote }: { settings: Settings; momoN
       </div>
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-2 text-sm font-medium">Payment methods</legend>
-        <label className="flex items-start gap-3 rounded-lg border border-zinc-200 p-3 text-sm">
-          <input type="checkbox" name="acceptMomo" defaultChecked={settings.acceptMomo} className="mt-0.5" />
-          <span><b>MTN Mobile Money</b><br /><span className="text-zinc-500">{momoNote}</span></span>
-        </label>
+        <div className="rounded-lg border border-zinc-200 p-3 text-sm">
+          <label className="flex items-start gap-3">
+            <input type="checkbox" name="acceptMomo" defaultChecked={settings.acceptMomo} className="mt-0.5" />
+            <span><b>MTN Mobile Money</b><br /><span className="text-zinc-500">{momoNote}</span></span>
+          </label>
+          <div className="mt-3 pl-7">
+            <Field label="MoMo payout number" hint="The MTN number (078 / 079) that receives your sales. Required for MoMo checkout." error={state?.fieldErrors?.momoPayoutPhone}>
+              <Input name="momoPayoutPhone" type="tel" inputMode="tel" maxLength={30} placeholder="078 123 4567" defaultValue={settings.momoPayoutPhone ? formatRwandaPhone(settings.momoPayoutPhone) : ""} className="max-w-xs" />
+            </Field>
+          </div>
+        </div>
         <label className="flex items-start gap-3 rounded-lg border border-zinc-200 p-3 text-sm">
           <input type="checkbox" name="acceptCashOnDelivery" defaultChecked={settings.acceptCashOnDelivery} className="mt-0.5" />
           <span><b>Pay on delivery</b><br /><span className="text-zinc-500">Customer pays cash or MoMo to your rider. Mark as collected in the order page.</span></span>

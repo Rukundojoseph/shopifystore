@@ -7,7 +7,8 @@ import {
   type CollisionDetection, type DragEndEvent, type DragMoveEvent, type DragStartEvent,
 } from "@dnd-kit/core";
 import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
-import { ArrowLeft, Check, CloudOff, Eye, Loader2, Monitor, Palette, Plus, Redo2, Smartphone, Tablet, Undo2, Layers, FileText, LayoutTemplate, Bookmark, Trash2, Paintbrush, Zap, ShoppingBag } from "lucide-react";
+import { ArrowLeft, Check, CloudOff, Eye, Loader2, Monitor, Palette, Plus, Redo2, Smartphone, Tablet, Undo2, Layers, FileText, LayoutTemplate, Bookmark, Trash2, Paintbrush, Zap, ShoppingBag, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
+import { usePanelSize } from "./use-panel-size";
 import { z } from "zod";
 import { PARENT_TYPES, SYSTEM_PAGES, nodeSchema, sectionSchema, siteConfigSchema, type Conditional, type SystemPageKind, type Workflow, type Device, type LayoutNode, type ResponsiveStyle, type SavedTemplateItem, type Section, type SettingValue, type SiteConfig, type SitePage, type Style, type Theme } from "@/lib/editor/schema";
 import { SECTION_MAP, createSection, defaultSystemSections, newSectionId } from "@/lib/editor/sections";
@@ -147,6 +148,9 @@ export function Editor({ initialConfig, ctx: baseCtx, previewBase, status, canPu
   const [selection, setSelection] = useState<Selection | null>(null);
   const [device, setDevice] = useState<Device>("desktop");
   const [leftTab, setLeftTab] = useState<"add" | "layers">("add");
+  // Side panels: drag the inner edge to resize, collapse to give the canvas room.
+  const leftPanel = usePanelSize("left", { min: 220, max: 420, initial: 256, side: "left" });
+  const rightPanel = usePanelSize("right", { min: 260, max: 480, initial: 320, side: "right" });
   const [save, setSave] = useState<SaveState>("saved");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [unpublished, setUnpublished] = useState(publishedDiffers || status !== "PUBLISHED");
@@ -613,6 +617,14 @@ export function Editor({ initialConfig, ctx: baseCtx, previewBase, status, canPu
       const target = e.target as HTMLElement;
       if (target.closest("input, textarea, select, [contenteditable]")) return;
       const mod = e.metaKey || e.ctrlKey;
+      // ⌘\ / Ctrl+\ shows or hides both side panels.
+      if (mod && e.key === "\\") {
+        e.preventDefault();
+        const hide = !(leftPanel.collapsed && rightPanel.collapsed);
+        leftPanel.setCollapsed(hide);
+        rightPanel.setCollapsed(hide);
+        return;
+      }
       if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) history.redo(); else history.undo(); return; }
       if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); history.redo(); return; }
       // Leave normal text copy alone when text on the page is highlighted.
@@ -935,11 +947,21 @@ export function Editor({ initialConfig, ctx: baseCtx, previewBase, status, canPu
         ) : (
         <div className="flex min-h-0 flex-1">
           {/* Left panel */}
-          <aside className="hidden w-64 shrink-0 flex-col border-r border-zinc-200 bg-white md:flex">
-            <div className="flex border-b border-zinc-200 p-1">
+          {leftPanel.collapsed ? (
+            <aside className="hidden w-10 shrink-0 flex-col items-center gap-1 border-r border-zinc-200 bg-white py-2 md:flex">
+              <button onClick={() => leftPanel.setCollapsed(false)} title="Show panel (⌘\\)" aria-label="Show left panel" className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"><PanelLeftOpen className="h-4 w-4" /></button>
+              <span className="my-1 h-px w-5 bg-zinc-200" />
+              <button onClick={() => { setLeftTab("add"); leftPanel.setCollapsed(false); }} title="Add" aria-label="Add" className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"><Plus className="h-4 w-4" /></button>
+              <button onClick={() => { setLeftTab("layers"); leftPanel.setCollapsed(false); }} title="Navigator" aria-label="Navigator" className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"><Layers className="h-4 w-4" /></button>
+              <button onClick={() => { setSelection({ kind: "theme" }); rightPanel.setCollapsed(false); }} title="Theme" aria-label="Theme" className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"><Palette className="h-4 w-4" /></button>
+            </aside>
+          ) : (
+          <aside style={{ width: leftPanel.width }} className="relative hidden shrink-0 flex-col border-r border-zinc-200 bg-white md:flex">
+            <div className="flex items-center border-b border-zinc-200 p-1">
               <button onClick={() => setLeftTab("add")} className={cn("flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium", leftTab === "add" ? "bg-zinc-100 text-zinc-900" : "text-zinc-500")}><Plus className="h-3.5 w-3.5" /> Add</button>
               <button onClick={() => setLeftTab("layers")} className={cn("flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium", leftTab === "layers" ? "bg-zinc-100 text-zinc-900" : "text-zinc-500")}><Layers className="h-3.5 w-3.5" /> Navigator</button>
               <button onClick={() => setSelection({ kind: "theme" })} className={cn("flex flex-1 items-center justify-center gap-1.5 rounded-md py-1.5 text-xs font-medium", selection?.kind === "theme" ? "bg-zinc-100 text-zinc-900" : "text-zinc-500")}><Palette className="h-3.5 w-3.5" /> Theme</button>
+              <button onClick={() => leftPanel.setCollapsed(true)} title="Hide panel (⌘\\)" aria-label="Hide left panel" className="ml-0.5 rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"><PanelLeftClose className="h-3.5 w-3.5" /></button>
             </div>
             <div className="flex-1 overflow-y-auto p-3">
               {leftTab === "add" ? (
@@ -957,7 +979,9 @@ export function Editor({ initialConfig, ctx: baseCtx, previewBase, status, canPu
                 />
               )}
             </div>
+            <div {...leftPanel.handleProps} className="sh-panel-handle absolute inset-y-0 -right-1 z-20 w-2" />
           </aside>
+          )}
 
           {/* Canvas */}
           <main className="min-w-0 flex-1 overflow-auto bg-zinc-200/70 p-4 md:p-6">
@@ -972,7 +996,15 @@ export function Editor({ initialConfig, ctx: baseCtx, previewBase, status, canPu
           </main>
 
           {/* Right panel */}
-          <aside className="hidden w-80 shrink-0 overflow-y-auto border-l border-zinc-200 bg-white p-4 lg:block">
+          {rightPanel.collapsed ? (
+            <aside className="hidden w-10 shrink-0 flex-col items-center border-l border-zinc-200 bg-white py-2 lg:flex">
+              <button onClick={() => rightPanel.setCollapsed(false)} title="Show panel (⌘\\)" aria-label="Show right panel" className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"><PanelRightOpen className="h-4 w-4" /></button>
+            </aside>
+          ) : (
+          <aside style={{ width: rightPanel.width }} className="relative hidden shrink-0 border-l border-zinc-200 bg-white lg:block">
+            <div {...rightPanel.handleProps} className="sh-panel-handle absolute inset-y-0 -left-1 z-20 w-2" />
+            <button onClick={() => rightPanel.setCollapsed(true)} title="Hide panel (⌘\\)" aria-label="Hide right panel" className="absolute right-2 top-2 z-10 rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"><PanelRightClose className="h-3.5 w-3.5" /></button>
+            <div className="h-full overflow-y-auto p-4 pr-9">
             {selectedNode && multi.length > 0 ? (
               <MultiProperties
                 count={multi.length + 1}
@@ -1050,7 +1082,9 @@ export function Editor({ initialConfig, ctx: baseCtx, previewBase, status, canPu
                 <button onClick={() => setSelection({ kind: "theme" })} className="mt-2 flex items-center gap-2 rounded-md border border-zinc-200 px-3 py-2 text-left text-zinc-700 hover:border-brand-500"><Palette className="h-4 w-4" /> Change colours & fonts</button>
               </div>
             )}
+            </div>
           </aside>
+          )}
         </div>
         )}
       </div>
