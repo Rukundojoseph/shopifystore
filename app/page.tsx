@@ -10,7 +10,7 @@ import { formatMoney } from "@/lib/money";
 import { LinkButton, cn } from "@/components/ui";
 import { MarketingHeader } from "@/components/marketing/header";
 import { MarketingFooter } from "@/components/marketing/footer";
-import { HeroMock } from "@/components/marketing/hero-mock";
+import { HeroPhoto } from "@/components/marketing/hero-photo";
 import { Reveal } from "@/components/marketing/reveal";
 
 const delay = (ms: number) => ({ "--d": `${ms}ms` }) as CSSProperties;
@@ -56,7 +56,7 @@ export default async function Home() {
 
       {/* Hero */}
       <section className="relative -mt-16 overflow-hidden pt-16">
-        <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60rem_30rem_at_70%_-10%,rgba(16,163,108,0.10),transparent),radial-gradient(40rem_24rem_at_0%_10%,rgba(250,210,1,0.08),transparent)]" />
+        <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60rem_30rem_at_70%_-10%,rgba(58,111,242,0.09),transparent)]" />
         <div className="mx-auto grid max-w-6xl items-center gap-14 px-4 pb-20 pt-14 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:pb-28 lg:pt-20">
           <div className="sh-hero">
             <p className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs font-medium text-zinc-600 shadow-sm">
@@ -77,7 +77,7 @@ export default async function Home() {
             </p>
           </div>
           <div className="sh-hero" style={delay(150)}>
-            <HeroMock />
+            <HeroPhoto />
           </div>
         </div>
       </section>
@@ -232,7 +232,7 @@ export default async function Home() {
       {/* Final call to action */}
       <section className="px-4 pb-24 sm:px-6">
         <Reveal className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-zinc-900 px-6 py-16 text-center text-white sm:px-12">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(40rem_20rem_at_50%_120%,rgba(16,163,108,0.45),transparent)]" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(40rem_20rem_at_50%_120%,rgba(58,111,242,0.5),transparent)]" />
           <h2 className="relative text-3xl font-semibold tracking-tight sm:text-4xl">Open your online shop today</h2>
           <p className="relative mx-auto mt-4 max-w-xl text-zinc-300">Free to start, ready in minutes, and built for the way Rwanda shops.</p>
           <div className="relative mt-8 flex flex-col justify-center gap-3 sm:flex-row">

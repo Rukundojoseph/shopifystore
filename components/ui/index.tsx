@@ -105,9 +105,8 @@ export const Td = ({ children, className }: { children?: ReactNode; className?: 
 export function Logo({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2 font-bold tracking-tight text-zinc-900", className)}>
-      <span className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-white">
+      <span className="flex h-8 w-8 items-center justify-center rounded-md bg-brand-600 text-white shadow-[inset_0_-2px_0_rgb(0_0_0/0.15)]">
         <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 9h16l-1.5 10.5a1 1 0 0 1-1 .5h-11a1 1 0 0 1-1-.5L4 9Z" /><path d="M8.5 9V7a3.5 3.5 0 0 1 7 0v2" /></svg>
-        <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-sun ring-2 ring-white" />
       </span>
       StoreHub
     </span>

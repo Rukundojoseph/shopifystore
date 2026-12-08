@@ -554,3 +554,23 @@ describe("WebP fast path", () => {
     expect(webpDimensions(shrunk.buf)?.width).toBe(2000);
   });
 });
+
+describe("dashboard analytics", () => {
+  it("buckets orders into Kigali days and fills empty days", async () => {
+    const { dailySeries, percentChange } = await import("@/lib/analytics");
+    const now = new Date("2026-12-08T10:00:00Z");
+    const days = dailySeries([
+      { createdAt: new Date("2026-12-08T09:00:00Z"), total: 5000 },
+      { createdAt: new Date("2026-12-07T23:30:00Z"), total: 2000 }, // 01:30 on the 8th in Kigali
+      { createdAt: new Date("2026-12-06T12:00:00Z"), total: 1000 },
+      { createdAt: new Date("2026-11-01T12:00:00Z"), total: 9999 }, // outside the window
+    ], 7, now);
+    expect(days).toHaveLength(7);
+    expect(days[6]).toMatchObject({ date: "2026-12-08", value: 7000, orders: 2 });
+    expect(days[4]).toMatchObject({ date: "2026-12-06", value: 1000, orders: 1 });
+    expect(days[0].date).toBe("2026-12-02");
+    expect(days.reduce((n, d) => n + d.value, 0)).toBe(8000);
+    expect(percentChange(150, 100)).toBe(50);
+    expect(percentChange(50, 0)).toBeNull();
+  });
+});
