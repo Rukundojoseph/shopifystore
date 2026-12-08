@@ -30,7 +30,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   // Charts: the last 30 days, compared with the 30 days before.
   const since = new Date(Date.now() - 60 * 86_400_000);
   const cut = new Date(Date.now() - 30 * 86_400_000);
-  const [window60, byStatus, topProducts] = await Promise.all([
+  // Started now, awaited with the other queries below: one round trip in all.
+  const chartsPromise = Promise.all([
     db.order.findMany({ where: { storeId: sid, createdAt: { gte: since }, status: { not: "CANCELLED" } }, select: { createdAt: true, total: true }, take: 20_000 }),
     db.order.groupBy({ by: ["status"], where: { storeId: sid, createdAt: { gte: cut } }, _count: { _all: true } }),
     // Raw SQL: Prisma's groupBy with an order filter emits an ambiguous "total" column.
@@ -40,18 +41,6 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       WHERE oi."storeId" = ${sid}::uuid AND o."createdAt" >= ${cut} AND o."status" <> 'CANCELLED'
       GROUP BY oi."name" ORDER BY total DESC LIMIT 5`,
   ]);
-  const days = dailySeries(window60.filter((o) => o.createdAt >= cut), 30);
-  const sales30 = days.reduce((n, d) => n + d.value, 0);
-  const orders30 = days.reduce((n, d) => n + d.orders, 0);
-  const salesPrev = window60.filter((o) => o.createdAt < cut).reduce((n, o) => n + o.total, 0);
-  const change = percentChange(sales30, salesPrev);
-  const statusItems = Object.keys(STATUS_LABEL)
-    .map((k) => ({ label: STATUS_LABEL[k], value: byStatus.find((b) => b.status === k)?._count._all ?? 0 }))
-    .filter((x) => x.value > 0)
-    .sort((a, b) => b.value - a.value)
-    .map((x) => ({ ...x, display: String(x.value) }));
-  const productItems = topProducts.map((p) => ({ label: p.name, value: Number(p.total), display: formatMoney(Number(p.total), store.currency), hint: `${Number(p.quantity)} sold` }));
-
   const [revenue, ordersToday, openOrders, productCount, lowStock, recent, customers, payments, awaiting] = await Promise.all([
     db.order.aggregate({ where: { storeId: sid, paymentStatus: "PAID", createdAt: { gte: monthStart } }, _sum: { total: true }, _count: true }),
     db.order.count({ where: { storeId: sid, createdAt: { gte: todayStart } } }),
@@ -65,6 +54,19 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       : Promise.resolve([]),
     db.order.count({ where: { storeId: sid, paymentStatus: { not: "PAID" }, status: { notIn: ["CANCELLED"] } } }),
   ]);
+  const [window60, byStatus, topProducts] = await chartsPromise;
+  const days = dailySeries(window60.filter((o) => o.createdAt >= cut), 30);
+  const sales30 = days.reduce((n, d) => n + d.value, 0);
+  const orders30 = days.reduce((n, d) => n + d.orders, 0);
+  const salesPrev = window60.filter((o) => o.createdAt < cut).reduce((n, o) => n + o.total, 0);
+  const change = percentChange(sales30, salesPrev);
+  const statusItems = Object.keys(STATUS_LABEL)
+    .map((k) => ({ label: STATUS_LABEL[k], value: byStatus.find((b) => b.status === k)?._count._all ?? 0 }))
+    .filter((x) => x.value > 0)
+    .sort((a, b) => b.value - a.value)
+    .map((x) => ({ ...x, display: String(x.value) }));
+  const productItems = topProducts.map((p) => ({ label: p.name, value: Number(p.total), display: formatMoney(Number(p.total), store.currency), hint: `${Number(p.quantity)} sold` }));
+
 
   const checklist = [
     { done: !!store.templateKey, label: "Choose a template", href: "/store-builder/templates" },

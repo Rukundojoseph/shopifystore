@@ -46,11 +46,22 @@ body {
 .sh-reveal.sh-in > [style*="--d"] { opacity: 1; transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sh-hero, .sh-float, .sh-pulse { animation: none; }
+  .sh-hero, .sh-float, .sh-pulse, .sh-skeleton, .animate-in { animation: none; }
   .sh-lift, .sh-lift:hover { transition: none; transform: none; }
   html { scroll-behavior: auto; }
 }
 html { scroll-behavior: smooth; }
+
+/* Loading placeholders (components/ui/skeleton.tsx) */
+@keyframes sh-shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.sh-skeleton { background: linear-gradient(90deg, #f1f1f3 0%, #e7e7ea 40%, #f1f1f3 80%); background-size: 200% 100%; animation: sh-shimmer 1.4s ease-in-out infinite; }
+@keyframes sh-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.animate-in { animation: sh-fade-in .25s ease-out both; animation-delay: .08s; }
+
+/* Page-change progress bar (components/ui/nav-progress.tsx) */
+@keyframes sh-progress { from { transform: scaleX(0.05); } to { transform: scaleX(0.85); } }
+.sh-progress { position: fixed; inset: 0 0 auto 0; height: 2px; z-index: 100; transform-origin: left; background: var(--color-brand-600); animation: sh-progress 8s cubic-bezier(.1,.7,.2,1) forwards; }
+.sh-progress[data-done] { animation: none; transform: scaleX(1); opacity: 0; transition: opacity .25s ease .1s, transform .2s ease; }
 
 /* Editor side panels (components/editor/use-panel-size.ts) */
 .sh-panel-handle { cursor: col-resize; touch-action: none; }

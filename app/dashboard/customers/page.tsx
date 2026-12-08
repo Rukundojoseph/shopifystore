@@ -12,13 +12,13 @@ export const metadata = { title: "Customers" };
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { store } = await requireStore("customers.view");
   const { q } = await searchParams;
-  const customers = await db.customer.findMany({
+  const [customers, subscribers] = await Promise.all([db.customer.findMany({
     where: { storeId: store.id, ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { phone: { contains: q.replace(/\D/g, "") || q } }, { email: { contains: q, mode: "insensitive" } }] } : {}) },
     orderBy: { updatedAt: "desc" },
     take: 200,
     include: { orders: { where: { paymentStatus: "PAID" }, select: { total: true } }, _count: { select: { orders: true } } },
-  });
-  const subscribers = await db.auditLog.findMany({ where: { storeId: store.id, action: "newsletter.subscribe" }, orderBy: { createdAt: "desc" }, take: 100 });
+  }),
+  db.auditLog.findMany({ where: { storeId: store.id, action: "newsletter.subscribe" }, orderBy: { createdAt: "desc" }, take: 100 })]);
 
   return (
     <>

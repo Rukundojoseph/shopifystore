@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/lib/db";
-import { requireUser, type CurrentUser } from "@/lib/auth/session";
+import { readSessionUserId, requireUser, type CurrentUser } from "@/lib/auth/session";
 import { can, type Permission } from "./permissions";
 import { storeKeyFromHost } from "./host";
 import { resolveStore } from "./resolve";
@@ -35,10 +35,18 @@ export const getHostStore = cache(async () => {
 });
 
 export const requireStore = cache(async (permission?: Permission) => {
-  const user = await requireUser();
-  const memberships = await getMemberships(user.id);
-  const hostStore = await getHostStore();
-
+  // One round trip instead of four: the user, their memberships, the host's
+  // store and the store the switcher cookie points at are fetched together.
+  // The session token is verified first (no database), and membership is
+  // still checked before any store is used.
+  const uid = await readSessionUserId();
+  if (!uid) redirect("/login");
+  const preferred = (await cookies()).get(ACTIVE_STORE_COOKIE)?.value;
+  const hostKey = storeKeyFromHost((await headers()).get("host"));
+  const storePromise = !hostKey && preferred && /^[0-9a-f-]{36}$/.test(preferred)
+    ? db.store.findUnique({ where: { id: preferred }, include: { settings: true } }).catch(() => null)
+    : Promise.resolve(null);
+  const [user, memberships, hostStore] = await Promise.all([requireUser(), getMemberships(uid), getHostStore()]);
   let membership;
   if (hostStore) {
     // On a store's own domain the dashboard is locked to that store; the
@@ -47,14 +55,14 @@ export const requireStore = cache(async (permission?: Permission) => {
     if (!membership) notFound();
   } else {
     if (memberships.length === 0) redirect("/onboarding");
-    const preferred = (await cookies()).get(ACTIVE_STORE_COOKIE)?.value;
     membership = memberships.find((m) => m.storeId === preferred) ?? memberships[0];
   }
 
-  const store = await db.store.findUniqueOrThrow({
-    where: { id: membership.storeId },
-    include: { settings: true },
-  });
+  // Usually already loaded in the batch above.
+  const prefetched = hostStore ?? (await storePromise);
+  const store = prefetched?.id === membership.storeId
+    ? prefetched
+    : await db.store.findUniqueOrThrow({ where: { id: membership.storeId }, include: { settings: true } });
   if (store.status === "SUSPENDED" && user.role !== "PLATFORM_ADMIN") redirect("/suspended");
   if (permission && !can(membership.role, permission)) redirect("/dashboard?denied=1");
 
