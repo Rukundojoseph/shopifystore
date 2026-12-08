@@ -67,7 +67,7 @@ export const getCurrentUser = cache(async () => {
   if (!uid) return null;
   const user = await db.user.findUnique({
     where: { id: uid },
-    select: { id: true, name: true, email: true, role: true, status: true, emailVerifiedAt: true, phone: true },
+    select: { id: true, name: true, email: true, role: true, status: true, emailVerifiedAt: true, phone: true, mustChangePassword: true },
   });
   if (!user || user.status !== "ACTIVE") return null;
   return user;
@@ -78,6 +78,9 @@ export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  // A temporary password (e.g. the one an exported store was seeded with)
+  // must be replaced before anything else.
+  if (user.mustChangePassword) redirect("/change-password");
   return user;
 }
 

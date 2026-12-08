@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { STANDALONE } from "@/lib/edition";
 
 export async function getStorePlan(storeId: string) {
   const sub = await db.subscription.findFirst({
@@ -13,6 +14,7 @@ export async function getStorePlan(storeId: string) {
 }
 
 export async function assertCanAddProduct(storeId: string) {
+  if (STANDALONE) return; // exported stores have no platform plan
   const { plan } = await getStorePlan(storeId);
   if (!plan?.maxProducts) return;
   const count = await db.product.count({ where: { storeId } });

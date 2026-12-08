@@ -1,3 +1,4 @@
+import { EDITION } from "@/lib/edition";
 import type { ReactNode } from "react";
 import { appUrl } from "@/lib/urls";
 import { fontsInDesign, googleFontsHref } from "@/lib/editor/fonts";
@@ -46,7 +47,7 @@ export async function StorePage({
           previewing || data.store.status !== "PUBLISHED" ? (
             <div key="draft-banner" className="bg-amber-400 px-4 py-2 text-center text-xs font-semibold text-amber-950">
               Draft preview — only store members can see this.{" "}
-              <a href={appUrl("/store-builder/editor")} className="underline">Back to editor</a>
+              {EDITION !== "site" && <a href={appUrl("/store-builder/editor")} className="underline">Back to editor</a>}
             </div>
           ) : null
         }
