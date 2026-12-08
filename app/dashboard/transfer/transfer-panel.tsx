@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Code2, Copy, Database, Download, History, KeyRound, Loader2, PenTool, RefreshCw, Store, Trash2 } from "lucide-react";
 import { Alert, Button, Card, CardHeader, Field, Input, buttonClass, cn } from "@/components/ui";
 import { ImportZip, type ImportResult } from "@/components/dashboard/import-zip";
 import { deleteBackupAction, restoreBackupAction } from "./actions";
+import { useRelock } from "@/components/dashboard/unlock-gate";
 
 type Backup = { id: string; label: string; createdAt: string };
 
@@ -36,6 +37,7 @@ function generatePassword(length = 14): string {
 function DownloadButton({ href, body, disabled, variant, icon: Icon, children }: { href: string; body?: unknown; disabled?: boolean; variant: "primary" | "secondary"; icon: typeof Code2; children: React.ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const relock = useRelock();
   async function run() {
     setBusy(true);
     setError(null);
@@ -45,7 +47,8 @@ function DownloadButton({ href, body, disabled, variant, icon: Icon, children }:
         : await fetch(href, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const type = res.headers.get("content-type") ?? "";
       if (type.includes("application/json")) {
-        const body = (await res.json()) as { url?: string; error?: string };
+        const body = (await res.json()) as { url?: string; error?: string; locked?: boolean };
+        if (body.locked) return relock();
         if (!res.ok || !body.url) throw new Error(body.error ?? "The export failed");
         window.location.href = body.url;
         return;
@@ -79,13 +82,16 @@ function DownloadButton({ href, body, disabled, variant, icon: Icon, children }:
 
 export function TransferPanel({ standalone, storeName, defaultAdminEmail, backups }: { standalone: boolean; storeName: string; defaultAdminEmail: string; backups: Backup[] }) {
   const router = useRouter();
+  const relock = useRelock();
   const [edition, setEdition] = useState<"site" | "editor">("editor");
   const [provider, setProvider] = useState<"supabase" | "neon">("supabase");
   const [done, setDone] = useState<{ tone: "success" | "error"; text: string; warnings?: string[] } | null>(null);
   const [pending, start] = useTransition();
 
   const [adminEmail, setAdminEmail] = useState(defaultAdminEmail);
-  const [adminPassword, setAdminPassword] = useState(() => generatePassword());
+  // Generated in the browser after mount (random values would differ from the server render).
+  const [adminPassword, setAdminPassword] = useState("");
+  useEffect(() => { setAdminPassword((p) => p || generatePassword()); }, []);
   const [copied, setCopied] = useState(false);
   const adminOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail.trim()) && adminPassword.length >= 10;
 
@@ -193,12 +199,13 @@ export function TransferPanel({ standalone, storeName, defaultAdminEmail, backup
                         if (!confirm(`Restore “${b.label}”? The current content is backed up first.`)) return;
                         start(async () => {
                           const r = await restoreBackupAction(b.id);
+                          if (r.locked) return relock();
                           setDone(r.error ? { tone: "error", text: r.error } : { tone: "success", text: "Backup restored.", warnings: r.warnings });
                           router.refresh();
                         });
                       }}
                     >Restore</Button>
-                    <Button size="sm" variant="ghost" disabled={pending} aria-label="Delete backup" onClick={() => { if (confirm("Delete this backup?")) start(() => deleteBackupAction(b.id)); }}><Trash2 className="h-4 w-4" /></Button>
+                    <Button size="sm" variant="ghost" disabled={pending} aria-label="Delete backup" onClick={() => { if (confirm("Delete this backup?")) start(async () => { if ((await deleteBackupAction(b.id)).locked) relock(); }); }}><Trash2 className="h-4 w-4" /></Button>
                   </span>
                 </li>
               ))}

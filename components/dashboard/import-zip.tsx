@@ -3,17 +3,22 @@
 import { useRef, useState } from "react";
 import { FileArchive, Loader2, Upload } from "lucide-react";
 import { Alert, Button, cn } from "@/components/ui";
+import { useRelock } from "./unlock-gate";
 
 export type ImportResult = { ok: true; storeId: string; slug: string; warnings: string[]; backupId?: string };
 
 const MAX_BYTES = 50 * 1024 * 1024;
+
+/** The password confirmation ran out (or never happened). */
+export class LockedError extends Error {}
 
 /** Sends a zip to /api/transfer/import, through storage when it is large. */
 export async function uploadImportZip(file: File, mode: "new" | "replace", onStage?: (s: string) => void): Promise<ImportResult> {
   if (!/\.zip$/i.test(file.name)) throw new Error("Choose a .zip file exported from a store");
   if (file.size > MAX_BYTES) throw new Error("The zip is larger than 50 MB");
   onStage?.("Uploading…");
-  const target = (await fetch("/api/transfer/upload-url", { method: "POST" }).then((r) => r.json())) as { direct?: true; path?: string; uploadUrl?: string; error?: string };
+  const target = (await fetch("/api/transfer/upload-url", { method: "POST" }).then((r) => r.json())) as { direct?: true; path?: string; uploadUrl?: string; error?: string; locked?: boolean };
+  if (target.locked) throw new LockedError(target.error ?? "Confirm your password first");
   if (target.error) throw new Error(target.error);
   let res: Response;
   if (target.direct) {
@@ -28,7 +33,8 @@ export async function uploadImportZip(file: File, mode: "new" | "replace", onSta
     onStage?.("Importing…");
     res = await fetch("/api/transfer/import", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: target.path, mode }) });
   }
-  const body = (await res.json().catch(() => ({ error: "The import failed" }))) as ImportResult | { error: string };
+  const body = (await res.json().catch(() => ({ error: "The import failed" }))) as ImportResult | { error: string; locked?: boolean };
+  if ("locked" in body && body.locked) throw new LockedError(body.error);
   if (!res.ok || "error" in body) throw new Error("error" in body ? body.error : "The import failed");
   return body;
 }
@@ -40,6 +46,7 @@ export function ImportZip({ mode, label, confirmText, onDone }: { mode: "new" | 
   const [stage, setStage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
+  const relock = useRelock();
 
   async function run() {
     if (!file) return;
@@ -49,6 +56,7 @@ export function ImportZip({ mode, label, confirmText, onDone }: { mode: "new" | 
       const r = await uploadImportZip(file, mode, setStage);
       onDone(r);
     } catch (e) {
+      if (e instanceof LockedError) return relock();
       setError((e as Error).message);
     } finally {
       setStage(null);
