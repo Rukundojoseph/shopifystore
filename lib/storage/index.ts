@@ -23,6 +23,12 @@ const BUCKET = "media";
 /** Longest side of a stored image; larger photos are scaled down. */
 export const MAX_IMAGE_DIMENSION = 2000;
 const WEBP_QUALITY = 80;
+/**
+ * If the server can't re-encode an image (e.g. the image library fails to load
+ * on the host), images up to this size are stored as uploaded instead of being
+ * refused. Browsers already shrink photos before uploading them.
+ */
+export const MAX_UNOPTIMIZED_BYTES = 4 * 1024 * 1024;
 
 export type FileKind = "image" | "document";
 export type Sniffed = { mime: string; ext: string; kind: FileKind };
@@ -84,8 +90,27 @@ export type PreparedFile = { buf: Buffer; mime: string; ext: string; kind: FileK
  * MAX_IMAGE_DIMENSION px, strips metadata (GPS, camera) and keeps animation
  * (GIF/WebP). If an input WebP would only grow, the original is kept.
  */
+type SharpFn = typeof import("sharp").default;
+
+/** Loads sharp whether the bundler hands back the module or its default export. */
+async function loadSharp(): Promise<SharpFn> {
+  const mod = (await import("sharp")) as unknown as { default?: SharpFn };
+  return (mod.default ?? (mod as unknown as SharpFn));
+}
+
+/** Checks that the image library loads and works here (used by admin diagnostics). */
+export async function imageProcessingStatus(): Promise<{ ok: boolean; error?: string; versions?: Record<string, string | undefined> }> {
+  try {
+    const sharp = await loadSharp();
+    await sharp({ create: { width: 4, height: 4, channels: 3, background: "#ffffff" } }).webp().toBuffer();
+    return { ok: true, versions: sharp.versions as Record<string, string | undefined> };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? `${e.name}: ${e.message}` : String(e) };
+  }
+}
+
 export async function optimizeImage(buf: Buffer, ext: string): Promise<{ buf: Buffer; mime: string; ext: string }> {
-  const sharp = (await import("sharp")).default;
+  const sharp = await loadSharp();
   const animated = ext === "gif" || ext === "webp";
   let pipeline = sharp(buf, { animated, limitInputPixels: 80_000_000 });
   if (!animated) pipeline = pipeline.rotate();
@@ -112,8 +137,12 @@ export async function prepareFile(buf: Buffer, accept: "image" | "any" = "image"
     const out = await optimizeImage(buf, kind.ext);
     return { ...out, kind: "image", originalSize: buf.length };
   } catch (e) {
-    console.error("[storage] image optimisation failed", e);
-    throw new Error("This image couldn't be processed. Try saving it as JPG or PNG and upload again.");
+    // The file type was already verified from its bytes, so a processing
+    // failure (often the image library itself failing to load on the host)
+    // shouldn't block the upload: keep the original if it's a sensible size.
+    console.error("[storage] image optimisation failed — storing the original", { ext: kind.ext, bytes: buf.length, error: e instanceof Error ? e.message : e });
+    if (buf.length <= MAX_UNOPTIMIZED_BYTES) return { buf, mime: kind.mime, ext: kind.ext, kind: "image", originalSize: buf.length };
+    throw new Error("This image is too large to upload right now. Try a smaller photo (under 4 MB).");
   }
 }
 
