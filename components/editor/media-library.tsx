@@ -5,13 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { FileText, Loader2, Upload, X } from "lucide-react";
 import { listMediaAction } from "@/app/dashboard/storage/actions";
 import { cn } from "@/components/ui";
+import { compressImageForUpload } from "@/components/dashboard/compress-image";
 
 type Item = Awaited<ReturnType<typeof listMediaAction>>[number];
 
 /** Upload a file of any allowed kind (images, PDFs); returns its URL. */
 export async function uploadFile(file: File): Promise<string> {
   const fd = new FormData();
-  fd.append("file", file);
+  fd.append("file", await compressImageForUpload(file));
   fd.append("accept", "any");
   const res = await fetch("/api/upload", { method: "POST", body: fd });
   const data = await res.json().catch(() => ({}));

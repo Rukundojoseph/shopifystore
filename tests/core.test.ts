@@ -461,3 +461,31 @@ describe("platform and store URLs per environment", () => {
     expect(u.storeUrl("kigali")).toBe("http://kigali.localhost:3000");
   });
 });
+
+describe("image compression", async () => {
+  const sharp = (await import("sharp")).default;
+  const { prepareFile, MAX_IMAGE_DIMENSION } = await import("@/lib/storage");
+  it("converts large photos to WebP, scaled down and smaller", async () => {
+    const png = await sharp({ create: { width: 3000, height: 1500, channels: 3, background: { r: 200, g: 120, b: 40 } } }).png().toBuffer();
+    const out = await prepareFile(png, "image");
+    expect(out.mime).toBe("image/webp");
+    expect(out.ext).toBe("webp");
+    expect(out.buf.length).toBeLessThan(png.length);
+    const meta = await sharp(out.buf).metadata();
+    expect(meta.format).toBe("webp");
+    expect(meta.width).toBe(MAX_IMAGE_DIMENSION);
+    expect(meta.height).toBe(1000);
+  });
+  it("keeps transparency and never enlarges small images", async () => {
+    const png = await sharp({ create: { width: 120, height: 80, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+    const meta = await sharp((await prepareFile(png, "image")).buf).metadata();
+    expect(meta.width).toBe(120);
+    expect(meta.hasAlpha).toBe(true);
+  });
+  it("stores PDFs unchanged", async () => {
+    const pdf = Buffer.from("%PDF-1.7\n" + "x".repeat(100));
+    const out = await prepareFile(pdf, "any");
+    expect(out.kind).toBe("document");
+    expect(out.buf.equals(pdf)).toBe(true);
+  });
+});

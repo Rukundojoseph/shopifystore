@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Check, Copy, FileText, Loader2, Trash2, Upload } from "lucide-react";
 import { Alert, Badge, Button, Card, EmptyState, cn } from "@/components/ui";
 import { deleteMediaAction, type DeleteResult } from "./actions";
+import { compressImageForUpload } from "@/components/dashboard/compress-image";
 
 export type StorageFile = { id: string; url: string; filename: string; kind: "image" | "document"; size: number; createdAt: string; usedIn: string[] };
 
@@ -55,7 +56,7 @@ export function StorageManager({ files, usedBytes, limitBytes, usedLabel, limitL
     let ok = 0;
     for (const f of Array.from(list)) {
       const fd = new FormData();
-      fd.append("file", f);
+      fd.append("file", await compressImageForUpload(f));
       fd.append("accept", "any");
       const res = await fetch("/api/upload", { method: "POST", body: fd });
       const data = await res.json().catch(() => ({}));
@@ -87,7 +88,7 @@ export function StorageManager({ files, usedBytes, limitBytes, usedLabel, limitL
           <div className={cn("h-full rounded-full transition-all", percent >= 90 ? "bg-red-500" : percent >= 70 ? "bg-amber-500" : "bg-brand-600")} style={{ width: `${Math.max(percent, usedBytes ? 1 : 0)}%` }} />
         </div>
         <p className="mt-2 text-xs text-zinc-500">
-          {percent}% used · {files.length} file{files.length === 1 ? "" : "s"} · {unused.length} unused ({fmt(unused.reduce((s, f) => s + f.size, 0))}). Images up to 5 MB, PDF documents up to 10 MB.
+          {percent}% used · {files.length} file{files.length === 1 ? "" : "s"} · {unused.length} unused ({fmt(unused.reduce((s, f) => s + f.size, 0))}). Images up to 10 MB (compressed to WebP automatically), PDF documents up to 4 MB.
         </p>
       </Card>
 

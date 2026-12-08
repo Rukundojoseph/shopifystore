@@ -391,7 +391,7 @@ function ProductImageNode({ node, ctx }: { node: LayoutNode; ctx: StorefrontCtx 
   const ratio = RATIOS[s(node, "ratio")];
   const body = (
     <div className={cx("sf-pimg", node.props.zoom !== false && "sf-zoom")} style={ratio ? { aspectRatio: ratio } : undefined}>
-      {p.image ? <img src={p.image} alt={p.name} loading="lazy" /> : <span className="sf-pimg-none"><ImageIcon className="h-6 w-6" aria-hidden /></span>}
+      {p.image ? <img src={p.image} alt={p.name} loading="lazy" decoding="async" /> : <span className="sf-pimg-none"><ImageIcon className="h-6 w-6" aria-hidden /></span>}
       {node.props.badges !== false && (!p.inStock ? <span className="sf-badge sf-badge-dark">Sold out</span> : onSale ? <span className="sf-badge">Sale</span> : null)}
     </div>
   );
@@ -477,7 +477,7 @@ function NodeContent({ node, ctx }: { node: LayoutNode; ctx: StorefrontCtx }) {
       const src = safeImage(s(node, "src"));
       if (!src) return ctx.editing ? <Placeholder icon={ImageIcon} text="Choose an image in the panel" /> : null;
       const fit = ["cover", "contain", "fill"].includes(s(node, "fit")) ? s(node, "fit") : "cover";
-      return <MaybeLink to={s(node, "link")} ctx={ctx}><img src={src} alt={s(node, "alt")} loading="lazy" style={{ objectFit: fit as "cover" }} /></MaybeLink>;
+      return <MaybeLink to={s(node, "link")} ctx={ctx}><img src={src} alt={s(node, "alt")} loading="lazy" decoding="async" style={{ objectFit: fit as "cover" }} /></MaybeLink>;
     }
     case "button":
       return s(node, "action") === "submit" ? (
@@ -518,7 +518,7 @@ function NodeContent({ node, ctx }: { node: LayoutNode; ctx: StorefrontCtx }) {
       const name = s(node, "text") || ctx.store.name;
       return (
         <Link href={href(ctx, "/")} className="sf-logo-link">
-          {img ? <img src={img} alt={name} style={{ height: num(node, "height", 36, 16, 160), width: "auto" }} /> : <Editable k="text" value={name} />}
+          {img ? <img decoding="async" src={img} alt={name} style={{ height: num(node, "height", 36, 16, 160), width: "auto" }} /> : <Editable k="text" value={name} />}
         </Link>
       );
     }
