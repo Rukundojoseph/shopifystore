@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { getStorePlan } from "@/lib/plans";
+import { STANDALONE } from "@/lib/edition";
 
 // Storage limits: each plan has a default (SubscriptionPlan.storageLimitMb);
 // the platform admin can override it per store (Store.storageLimitMb).
@@ -20,7 +21,11 @@ export async function getStorageUsedBytes(storeId: string): Promise<number> {
   return agg._sum.size ?? 0;
 }
 
+/** Exported stores: optional STORAGE_LIMIT_MB, otherwise effectively unlimited. */
+const STANDALONE_LIMIT_MB = Number(process.env.STORAGE_LIMIT_MB) || 1024 * 1024;
+
 export async function getStorageLimit(storeId: string): Promise<{ limitMb: number; source: "store" | "plan" | "default"; planName: string | null }> {
+  if (STANDALONE) return { limitMb: STANDALONE_LIMIT_MB, source: "default", planName: null };
   const store = await db.store.findUnique({ where: { id: storeId }, select: { storageLimitMb: true } });
   const { plan } = await getStorePlan(storeId);
   if (store?.storageLimitMb != null) return { limitMb: store.storageLimitMb, source: "store", planName: plan?.name ?? null };

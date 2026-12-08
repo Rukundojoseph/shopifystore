@@ -1,3 +1,4 @@
+import { STANDALONE } from "@/lib/edition";
 import Link from "next/link";
 import { CheckCircle2, Circle, ArrowRight } from "lucide-react";
 import { db } from "@/lib/db";
@@ -40,7 +41,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     { done: !!store.settings && (store.settings.acceptCashOnDelivery || store.settings.acceptMomo), label: "Set up payments & delivery", href: "/dashboard/settings#payments" },
     { done: store.status === "PUBLISHED", label: "Publish your store", href: "/store-builder/editor" },
   ];
-  const remaining = checklist.filter((c) => !c.done).length;
+  // Exported stores arrive already set up.
+  const remaining = STANDALONE ? 0 : checklist.filter((c) => !c.done).length;
 
   const stats = [
     { label: "Sales this month", value: formatMoney(revenue._sum.total ?? 0, store.currency), sub: `${revenue._count} paid orders` },

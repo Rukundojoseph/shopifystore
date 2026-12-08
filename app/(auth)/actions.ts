@@ -1,5 +1,6 @@
 "use server";
 
+import { STANDALONE } from "@/lib/edition";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -26,6 +27,7 @@ async function sendVerification(userId: string, email: string) {
 }
 
 export async function registerAction(_: FormState, form: FormData): Promise<FormState> {
+  if (STANDALONE) return { error: "Sign-up is closed. Ask the store owner for an account." };
   const ip = await clientIp();
   if (!rateLimit(`register:${ip}`, 5, 15 * 60_000).ok) return { error: "Too many sign-up attempts. Try again later." };
   const parsed = z
@@ -91,6 +93,23 @@ export async function resetPasswordAction(_: FormState, form: FormData): Promise
   await audit({ action: "user.password_reset", userId });
   await createSession(userId);
   redirect("/dashboard");
+}
+
+/** First sign-in with a temporary password: choose a new one. */
+export async function changeTemporaryPasswordAction(_: FormState, form: FormData): Promise<FormState> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (!user.mustChangePassword) redirect("/dashboard");
+  const parsed = z.object({ password, confirm: z.string() }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: "Please fix the errors below.", fieldErrors: fieldErrors(parsed.error) };
+  if (parsed.data.password !== parsed.data.confirm) return { error: "Passwords do not match.", fieldErrors: { confirm: "Passwords do not match" } };
+  const record = await db.user.findUniqueOrThrow({ where: { id: user.id }, select: { passwordHash: true } });
+  if (await verifyPassword(parsed.data.password, record.passwordHash)) {
+    return { error: "Choose a password different from the temporary one.", fieldErrors: { password: "Must be different from the temporary password" } };
+  }
+  await db.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(parsed.data.password), mustChangePassword: false } });
+  await audit({ action: "user.password_change", userId: user.id, metadata: { temporary: true } });
+  redirect(user.role === "PLATFORM_ADMIN" && !STANDALONE ? "/admin" : "/dashboard");
 }
 
 export async function resendVerificationAction() {

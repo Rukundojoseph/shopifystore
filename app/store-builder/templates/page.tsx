@@ -1,3 +1,4 @@
+import { STANDALONE } from "@/lib/edition";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { requireStore } from "@/lib/tenants";
@@ -19,7 +20,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
   const { store } = await requireStore("store.design");
   const { welcome } = await searchParams;
   const { plan } = await getStorePlan(store.id);
-  const allTemplates = plan?.allTemplates ?? false;
+  const allTemplates = STANDALONE || (plan?.allTemplates ?? false);
 
   return (
     <div className="min-h-screen">

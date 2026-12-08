@@ -42,3 +42,9 @@ next-env.d.ts
 
 !.env.example
 /storage/
+
+# store export code kit (built before next build)
+/.export-kit/
+
+# exported stores: local database and secrets (npm run dev without a database)
+/.local/

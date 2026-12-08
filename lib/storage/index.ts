@@ -1,10 +1,13 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-// Storage abstraction. Uses Supabase Storage when SUPABASE_URL and the service
-// role key are configured; otherwise writes to ./storage/uploads (dev).
+// Storage abstraction with three drivers, picked by STORAGE_DRIVER:
+//   supabase  — Supabase Storage (default when its URL + service key are set)
+//   database  — bytes in the stored_files table (exported stores on Neon)
+//   local     — ./storage/uploads (dev / single server; default otherwise)
+// Exported stores also ship their existing files in public/uploads/<key>.
 
 /** Largest image accepted before compression (they are shrunk to WebP on upload). */
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -46,11 +49,33 @@ export function sniffFile(buf: Buffer): Sniffed | null {
 export const KEY_RE = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp|gif|pdf)$/;
 export const isValidKey = (key: string) => KEY_RE.test(key);
 
-function supabase() {
+export const PUBLIC_UPLOADS = path.join(process.cwd(), "public", "uploads");
+
+function supabaseEnv() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   return url && key ? { url, key } : null;
 }
+
+export type StorageDriver = "supabase" | "database" | "local";
+
+export function storageDriver(): StorageDriver {
+  const d = process.env.STORAGE_DRIVER;
+  if (d === "database" || d === "local") return d;
+  if (d === "supabase" || supabaseEnv()) return "supabase";
+  return "local";
+}
+
+function supabase() {
+  return storageDriver() === "supabase" ? supabaseEnv() : null;
+}
+
+async function database() {
+  return (await import("@/lib/db")).db;
+}
+
+const MIME: Record<string, string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", pdf: "application/pdf" };
+export const mimeForKey = (key: string) => MIME[key.split(".").pop() ?? ""] ?? "application/octet-stream";
 
 export type PreparedFile = { buf: Buffer; mime: string; ext: string; kind: FileKind; originalSize: number };
 
@@ -106,6 +131,11 @@ export async function putFile(storeId: string, file: PreparedFile): Promise<{ ur
     if (!res.ok) throw new Error(`Upload failed (${res.status})`);
     return { url: `${supa.url}/storage/v1/object/public/${BUCKET}/${key}`, key };
   }
+  if (storageDriver() === "database") {
+    const db = await database();
+    await db.storedFile.create({ data: { storeId, key, mimeType: file.mime, size: file.buf.length, data: new Uint8Array(file.buf) } });
+    return { url: `/uploads/${key}`, key };
+  }
   const dest = path.join(LOCAL_ROOT, key);
   await mkdir(path.dirname(dest), { recursive: true });
   await writeFile(dest, file.buf);
@@ -138,7 +168,175 @@ export async function deleteObject(key: string): Promise<void> {
     if (!res.ok && res.status !== 404 && res.status !== 400) throw new Error(`Delete failed (${res.status})`);
     return;
   }
+  if (storageDriver() === "database") {
+    const db = await database();
+    await db.storedFile.deleteMany({ where: { key } });
+    return;
+  }
   await unlink(path.join(LOCAL_ROOT, key)).catch((e: NodeJS.ErrnoException) => {
     if (e.code !== "ENOENT") throw e;
   });
+}
+
+/**
+ * Reads a stored file by key, wherever it lives: the active driver, files
+ * bundled with an exported store (public/uploads), or local dev uploads.
+ */
+export async function readObject(key: string): Promise<{ buf: Buffer; mime: string } | null> {
+  if (!isValidKey(key)) return null;
+  const supa = supabase();
+  if (supa) {
+    const res = await fetch(`${supa.url}/storage/v1/object/public/${BUCKET}/${key}`);
+    if (res.ok) return { buf: Buffer.from(await res.arrayBuffer()), mime: mimeForKey(key) };
+  }
+  if (storageDriver() === "database") {
+    const db = await database();
+    const row = await db.storedFile.findUnique({ where: { key }, select: { data: true, mimeType: true } });
+    if (row) return { buf: Buffer.from(row.data), mime: row.mimeType };
+  }
+  for (const root of [PUBLIC_UPLOADS, LOCAL_ROOT]) {
+    try {
+      return { buf: await readFile(path.join(root, key)), mime: mimeForKey(key) };
+    } catch {
+      // try the next location
+    }
+  }
+  return null;
+}
+
+/** Reads a file by its stored URL (Supabase public URL or /uploads/<key>). */
+export async function readObjectByUrl(url: string): Promise<{ buf: Buffer; mime: string; key: string } | null> {
+  const key = keyFromUrl(url);
+  if (!key) return null;
+  const obj = await readObject(key);
+  return obj ? { ...obj, key } : null;
+}
+
+// ─── Transfer zips (store export / import) ──────────────────────────────────
+// Large zips can't pass through a Vercel function body (4.5 MB), so with
+// Supabase they go through a private bucket and signed URLs instead.
+
+const TRANSFER_BUCKET = "transfers";
+export const TRANSFER_PATH_RE = /^(exports|imports)\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.zip$/;
+
+export const transferViaStorage = () => supabase() !== null;
+
+let transferBucketReady = false;
+
+/** Creates the private "transfers" bucket once. It uses the project's own file-size limit. */
+async function ensureTransferBucket(supa: { url: string; key: string }) {
+  if (transferBucketReady) return;
+  const h = { Authorization: `Bearer ${supa.key}`, "Content-Type": "application/json" };
+  const existing = await fetch(`${supa.url}/storage/v1/bucket/${TRANSFER_BUCKET}`, { headers: h });
+  if (!existing.ok) {
+    const res = await fetch(`${supa.url}/storage/v1/bucket`, {
+      method: "POST",
+      headers: h,
+      body: JSON.stringify({ id: TRANSFER_BUCKET, name: TRANSFER_BUCKET, public: false }),
+    });
+    const body = res.ok ? "" : await res.text();
+    if (!res.ok && !/already exists|Duplicate/i.test(body)) throw new Error(`Could not prepare transfer storage (${res.status}): ${body.slice(0, 200)}`);
+  }
+  transferBucketReady = true;
+}
+
+async function storageError(res: Response, what: string): Promise<Error> {
+  const body = await res.text().catch(() => "");
+  if (res.status === 413 || /EntityTooLarge|exceeded the maximum/i.test(body)) {
+    return new Error(`${what}: the zip is larger than your Supabase project's upload limit. Raise it in Supabase → Storage → Settings, or delete unused files first.`);
+  }
+  return new Error(`${what} (${res.status}): ${body.slice(0, 200)}`);
+}
+
+function transferSupa(p: string) {
+  if (!TRANSFER_PATH_RE.test(p)) throw new Error("Invalid transfer path");
+  const supa = supabase();
+  if (!supa) throw new Error("Transfer storage needs Supabase");
+  return supa;
+}
+
+export async function putTransferObject(p: string, buf: Uint8Array): Promise<void> {
+  const supa = transferSupa(p);
+  await ensureTransferBucket(supa);
+  const res = await fetch(`${supa.url}/storage/v1/object/${TRANSFER_BUCKET}/${p}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${supa.key}`, "Content-Type": "application/zip", "x-upsert": "true" },
+    body: new Uint8Array(buf),
+  });
+  if (!res.ok) throw await storageError(res, "Saving the zip failed");
+}
+
+/** A URL the browser can download the zip from for `expiresIn` seconds. */
+export async function signedTransferDownloadUrl(p: string, filename: string, expiresIn = 3600): Promise<string> {
+  const supa = transferSupa(p);
+  const res = await fetch(`${supa.url}/storage/v1/object/sign/${TRANSFER_BUCKET}/${p}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${supa.key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ expiresIn }),
+  });
+  if (!res.ok) throw await storageError(res, "Could not prepare the download");
+  const { signedURL } = (await res.json()) as { signedURL: string };
+  return `${supa.url}/storage/v1${signedURL}&download=${encodeURIComponent(filename)}`;
+}
+
+/** A URL the browser can PUT the import zip to directly. */
+export async function signedTransferUploadUrl(p: string): Promise<string> {
+  const supa = transferSupa(p);
+  await ensureTransferBucket(supa);
+  const res = await fetch(`${supa.url}/storage/v1/object/upload/sign/${TRANSFER_BUCKET}/${p}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${supa.key}`, "Content-Type": "application/json", "x-upsert": "true" },
+    body: "{}",
+  });
+  if (!res.ok) throw await storageError(res, "Could not prepare the upload");
+  const { url } = (await res.json()) as { url: string };
+  return `${supa.url}/storage/v1${url}`;
+}
+
+export async function readTransferObject(p: string, maxBytes: number): Promise<Buffer> {
+  const supa = transferSupa(p);
+  const res = await fetch(`${supa.url}/storage/v1/object/${TRANSFER_BUCKET}/${p}`, { headers: { Authorization: `Bearer ${supa.key}` } });
+  if (!res.ok) throw new Error("The uploaded zip could not be found. Upload it again.");
+  const len = Number(res.headers.get("content-length") || 0);
+  if (len > maxBytes) throw new Error("The zip is too large");
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > maxBytes) throw new Error("The zip is too large");
+  return buf;
+}
+
+export async function deleteTransferObjects(paths: string[]): Promise<void> {
+  if (!paths.length) return;
+  const supa = supabase();
+  if (!supa) return;
+  await fetch(`${supa.url}/storage/v1/object/${TRANSFER_BUCKET}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${supa.key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ prefixes: paths.filter((x) => TRANSFER_PATH_RE.test(x)) }),
+  }).catch(() => undefined);
+}
+
+/** Lists transfer zips older than `olderThanMs` (for the daily cleanup). */
+export async function staleTransferObjects(olderThanMs: number): Promise<string[]> {
+  const supa = supabase();
+  if (!supa) return [];
+  const out: string[] = [];
+  for (const prefix of ["exports", "imports"]) {
+    const dirs = await listTransfer(supa, prefix);
+    for (const d of dirs) {
+      for (const f of await listTransfer(supa, `${prefix}/${d.name}`)) {
+        const at = Date.parse(f.created_at ?? "");
+        if (at && Date.now() - at > olderThanMs) out.push(`${prefix}/${d.name}/${f.name}`);
+      }
+    }
+  }
+  return out;
+}
+
+async function listTransfer(supa: { url: string; key: string }, prefix: string): Promise<{ name: string; created_at?: string }[]> {
+  const res = await fetch(`${supa.url}/storage/v1/object/list/${TRANSFER_BUCKET}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${supa.key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ prefix, limit: 1000 }),
+  });
+  return res.ok ? ((await res.json()) as { name: string; created_at?: string }[]) : [];
 }

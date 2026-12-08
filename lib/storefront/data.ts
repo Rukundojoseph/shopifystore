@@ -1,4 +1,5 @@
 import "server-only";
+import { migrateConfig } from "@/lib/editor/migrate";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -22,7 +23,7 @@ async function canPreview(store: ResolvedStore): Promise<boolean> {
 }
 
 export function parseConfig(raw: unknown, store: { name: string; templateKey: string | null; description: string | null }): SiteConfig {
-  const parsed = siteConfigSchema.safeParse(raw);
+  const parsed = siteConfigSchema.safeParse(migrateConfig(raw));
   return parsed.success ? parsed.data : buildSiteConfig(store.templateKey ?? "general", store.name, store.description);
 }
 

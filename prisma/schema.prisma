@@ -34,6 +34,9 @@ model User {
   role            PlatformRole @default(USER)
   status          UserStatus   @default(ACTIVE)
   phone           String?
+  /// Set for accounts created with a temporary password (e.g. the owner of an
+  /// exported store); they must choose a new one before using the app.
+  mustChangePassword Boolean   @default(false)
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
@@ -75,20 +78,22 @@ enum StoreStatus {
 }
 
 model Store {
-  id           String      @id @default(uuid()) @db.Uuid
-  ownerId      String      @db.Uuid
-  businessName String
-  name         String
-  slug         String      @unique // subdomain: <slug>.<root domain>
-  category     String
-  description  String?
-  phone        String?
-  email        String?
-  location     String?
-  currency     String      @default("RWF")
-  status       StoreStatus @default(DRAFT)
-  templateKey  String?
-  /** Admin override of the plan's storage limit, in MB (null = use the plan's). */
+  id             String      @id @default(uuid()) @db.Uuid
+  ownerId        String      @db.Uuid
+  businessName   String
+  name           String
+  slug           String      @unique // subdomain: <slug>.<root domain>
+  category       String
+  description    String?
+  phone          String?
+  email          String?
+  location       String?
+  currency       String      @default("RWF")
+  status         StoreStatus @default(DRAFT)
+  templateKey    String?
+  /**
+   * Admin override of the plan's storage limit, in MB (null = use the plan's).
+   */
   storageLimitMb Int?
 
   // Website builder: the layout is stored as JSON, never as raw HTML.
@@ -116,6 +121,8 @@ model Store {
   subscriptions   Subscription[]
   media           Media[]
   auditLogs       AuditLog[]
+  storedFiles     StoredFile[]
+  backups         StoreBackup[]
 
   @@index([ownerId])
   @@map("stores")
@@ -464,9 +471,13 @@ model Media {
   id        String   @id @default(uuid()) @db.Uuid
   storeId   String   @db.Uuid
   url       String
-  /** Object key in storage ("<storeId>/<uuid>.<ext>"), used to delete the file. */
+  /**
+   * Object key in storage ("<storeId>/<uuid>.<ext>"), used to delete the file.
+   */
   key       String?
-  /** "image" | "document" */
+  /**
+   * "image" | "document"
+   */
   kind      String   @default("image")
   filename  String
   mimeType  String
@@ -534,4 +545,38 @@ model FormSubmission {
 
   @@index([storeId, createdAt])
   @@map("form_submissions")
+}
+
+// ─── Export / import ────────────────────────────────────────────────────────
+
+/// File bytes kept in the database. Used by exported stores running on Neon
+/// (STORAGE_DRIVER=database), which has no object storage of its own.
+model StoredFile {
+  id        String   @id @default(uuid()) @db.Uuid
+  storeId   String   @db.Uuid
+  key       String   @unique
+  mimeType  String
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+  @@map("stored_files")
+}
+
+/// Snapshot of a store's content (export format store.json), taken before an
+/// import replaces it, so the old content can be restored.
+model StoreBackup {
+  id        String   @id @default(uuid()) @db.Uuid
+  storeId   String   @db.Uuid
+  label     String
+  data      Json
+  createdAt DateTime @default(now())
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt])
+  @@map("store_backups")
 }

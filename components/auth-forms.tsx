@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import { Field, Input } from "@/components/ui";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { FormMessage } from "@/components/ui/form-message";
-import { forgotPasswordAction, loginAction, registerAction, resetPasswordAction } from "@/app/(auth)/actions";
+import { changeTemporaryPasswordAction, forgotPasswordAction, loginAction, registerAction, resetPasswordAction } from "@/app/(auth)/actions";
 
 export function LoginForm({ next }: { next?: string }) {
   const [state, action] = useActionState(loginAction, undefined);
@@ -61,6 +61,19 @@ export function ResetForm({ token }: { token: string }) {
       <Field label="New password" error={fe.password}><Input name="password" type="password" autoComplete="new-password" required minLength={8} /></Field>
       <Field label="Confirm password" error={fe.confirm}><Input name="confirm" type="password" autoComplete="new-password" required /></Field>
       <SubmitButton size="lg" pendingText="Saving…">Set new password</SubmitButton>
+    </form>
+  );
+}
+
+export function ChangeTemporaryPasswordForm() {
+  const [state, action] = useActionState(changeTemporaryPasswordAction, undefined);
+  const fe = state?.fieldErrors ?? {};
+  return (
+    <form action={action} className="flex flex-col gap-4">
+      <FormMessage state={state} />
+      <Field label="New password" error={fe.password}><Input name="password" type="password" autoComplete="new-password" required minLength={8} /></Field>
+      <Field label="Confirm password" error={fe.confirm}><Input name="confirm" type="password" autoComplete="new-password" required /></Field>
+      <SubmitButton size="lg" pendingText="Saving…">Save and continue</SubmitButton>
     </form>
   );
 }

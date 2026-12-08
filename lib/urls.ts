@@ -8,6 +8,8 @@
 //   4. http://localhost:3000                       (local development)
 // A localhost value left over from a copied .env is ignored on Vercel.
 
+import { STANDALONE } from "@/lib/edition";
+
 const onVercel = !!process.env.NEXT_PUBLIC_VERCEL_ENV;
 const usable = (v: string | undefined) => (v && !(onVercel && /localhost|127\.0\.0\.1/.test(v)) ? v.trim() : "");
 const https = (host: string | undefined) => (host ? `https://${host.replace(/^https?:\/\//, "")}` : "");
@@ -28,7 +30,7 @@ export const ROOT_HOST = ROOT_DOMAIN.split(":")[0];
  * which *.vercel.app domains don't have; there stores use /s/<slug> instead.
  * Set NEXT_PUBLIC_STORE_SUBDOMAINS=false to force path URLs on other domains.
  */
-export const STORE_SUBDOMAINS = !ROOT_HOST.endsWith(".vercel.app") && process.env.NEXT_PUBLIC_STORE_SUBDOMAINS !== "false";
+export const STORE_SUBDOMAINS = !STANDALONE && !ROOT_HOST.endsWith(".vercel.app") && process.env.NEXT_PUBLIC_STORE_SUBDOMAINS !== "false";
 
 /** Absolute URL on the platform, e.g. appUrl("/reset-password?token=…"). */
 export function appUrl(path = ""): string {
@@ -37,6 +39,7 @@ export function appUrl(path = ""): string {
 
 /** Public URL of a store: its subdomain, or the platform's /s/<slug> path. */
 export function storeUrl(slug: string, path = ""): string {
+  if (STANDALONE) return `${APP_URL}${path}`; // an exported store lives at its own root
   if (!STORE_SUBDOMAINS) return `${APP_URL}/s/${slug}${path}`;
   const proto = APP_URL.startsWith("https") ? "https" : "http";
   return `${proto}://${slug}.${ROOT_DOMAIN}${path}`;
