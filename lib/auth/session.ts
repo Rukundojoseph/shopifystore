@@ -50,7 +50,8 @@ export async function destroySession() {
   jar.delete(COOKIE); // legacy host-only cookie
 }
 
-async function readSessionUserId(): Promise<string | null> {
+/** The signed-in user's id from the session token (no database lookup; verify with getCurrentUser). */
+export async function readSessionUserId(): Promise<string | null> {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
   try {
